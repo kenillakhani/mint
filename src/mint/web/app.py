@@ -229,6 +229,23 @@ def backtest_detail(request: Request, run_id: str, setup: str = "breakout", stre
     return _page(request, "backtest_detail.html", run=run, recent=recent, setup=setup, stream=stream, setups=setups_)
 
 
+@app.get("/hypotheses", response_class=HTMLResponse)
+def hypotheses_page(request: Request):
+    from mint.backtest.hypothesis_runner import latest_run
+    with connect(read_only=True) as con:
+        run = latest_run(con)
+    curves = {}
+    if run:
+        for name, h in run["results"].items():
+            ch = next(c for c in h["configs"] if c["config"] == h["chosen"])
+            per = pd.DataFrame(ch.get("periods") or [])
+            if not per.empty:
+                # event studies have many observations per date: average per date, then cumulate
+                s = per.groupby("date")["excess"].mean().sort_index().cumsum() * 100
+                curves[name] = [{"time": d, "value": round(float(v), 3)} for d, v in s.items()]
+    return _page(request, "hypotheses.html", run=run, curves=curves)
+
+
 @app.get("/api/backtests/{run_id}/equity")
 def api_backtest_equity(run_id: str, setup: str, stream: str = "qualifying"):
     """Cumulative R by exit date: signal trades, and each baseline scaled by 1/samples so curves are comparable."""
@@ -254,7 +271,7 @@ def go(q: str = ""):
     """Command bar: '<SYMBOL>' opens a company; mnemonics open pages."""
     q = q.strip().upper()
     routes = {"OPP": "/opportunities", "NEWS": "/news", "N": "/news", "GRAPH": "/graph", "G": "/graph",
-              "BT": "/backtests", "BACKTEST": "/backtests",
+              "BT": "/backtests", "BACKTEST": "/backtests", "HY": "/hypotheses", "HYP": "/hypotheses",
               "DISC": "/discover", "HEALTH": "/health", "H": "/health", "": "/", "HOME": "/"}
     if q in routes:
         return RedirectResponse(routes[q], status_code=303)

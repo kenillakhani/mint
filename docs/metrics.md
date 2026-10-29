@@ -61,5 +61,7 @@ Each component is mapped linearly to 0–100 and clamped. The ranges are shown i
 | Liquidity | log₁₀(ADV): ₹1 cr maps to 0, ₹100 cr to 100 |
 | Valuation | Inverse P/E percentile among NSE-industry peers (needs ≥ 3), otherwise among the whole universe |
 
-The composite is a weighted mean over the components that have data. It is **withheld** when coverage is below
+Weights (`config scoring.weights`) are evidence-driven. Technical components (setup, trend, relative strength) were
+cut to 0.25 after iterations 2–3 found no out-of-sample edge (`docs/hypotheses.md`). Fundamental components are not
+yet tested. The composite is a weighted mean over the components that have data. It is **withheld** when coverage is below
 `scoring.min_coverage` (0.5).

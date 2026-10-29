@@ -13,6 +13,7 @@ Decision support only: **no order execution** unless the user explicitly authori
 - `mint ingest` → `mint analyze` → `mint serve` (http://127.0.0.1:8765). `mint opportunities`, `mint company SYM`,
   `mint discover "<event text>"`, `mint research SYM` (the last two call `claude -p`, ~15 s, ~$0.03).
 - `mint backtest [--entry signal_close] [--max-hold N] [--cost-free] [--no-save]` → `/backtests` (≈20 s).
+- `mint ingest-earnings` (≈20y EPS history) · `mint hypotheses` runs the pre-registered registry → `/hypotheses`.
 - Tests: `.venv/bin/pytest -q`; golden re-baseline only deliberately: `UPDATE_GOLDEN=1 pytest tests/test_scenarios.py`.
 
 ## Architecture (modular monolith, `src/mint/`) — details in docs/architecture.md
@@ -33,4 +34,6 @@ abstraction, versioned prompts, schema validation, cache, call log) → `pipelin
 - New provider = implement a Protocol in `data/providers/base.py`; never import a vendor module outside its adapter.
 - Backtests must reuse live rule code (`setups.evaluate`) and stay causal (tests prove it); never normalise R by
   fill risk; compare against same-date controls; tune parameters on the `train` split only.
+- New hypotheses: add them to `docs/hypotheses.md` (grid + verdict rule) and COMMIT before running; never edit
+  the protocol after seeing results; log failures too. Score weights change only by pre-declared rules.
 - Keep this file short; put details in `docs/`. Record significant choices as ADRs in `docs/decisions/`.

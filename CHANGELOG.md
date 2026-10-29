@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.3.0: iteration 3 (2026-10-29)
+
+### Added
+- **Pre-registered hypothesis registry** (`docs/hypotheses.md`), committed before any test ran.
+- **`backtest/factors.py` panel engine:**
+  - ranking (rebalance) and event hypotheses with fixed-horizon exits
+  - equal-weight universe controls with the same costs
+  - moving-block and month-clustered bootstrap CIs; quintile monotonicity
+- **`backtest/hypothesis_runner.py`:** selection on train only; pre-registered verdicts; runs stored with the
+  registry commit.
+- **Commands:** `mint ingest-earnings` (about 20 years of EPS dates with consensus); `mint hypotheses`.
+- **UI:** `/hypotheses` page and the `HY` command.
+- **Tests:** 14 factor tests (132 total).
+
+### Changed
+- Score weights for setup, trend and relative strength: 1.5/1.0/1.0 → 0.25 each, by the pre-declared rules
+  (golden scenarios re-baselined).
+- The Yahoo fundamentals fetch keeps 60 earnings dates.
+
+### Findings
+- **Momentum (126d, skip 21d, top 10%):** inconclusive.
+  - train +1.22% per month (t 2.16), validation +0.93%, test −1.22%
+- **Not supported:**
+  - 52-week-high proximity
+  - post-earnings drift (second-session entry)
+  - trend filter
+
 ## 0.2.0: iteration 2 (2026-10-29)
 
 ### Added

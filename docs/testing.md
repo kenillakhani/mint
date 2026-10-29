@@ -1,7 +1,7 @@
 # Testing and validation
 
 ```bash
-.venv/bin/pytest -q            # offline suite (no network), about 25 s: 118 tests as of iteration 2
+.venv/bin/pytest -q            # offline suite (no network), about 26 s: 132 tests as of iteration 3
 .venv/bin/pytest -q -m live    # NSE archive, Yahoo, and a real `claude -p` structured-output call (~$0.03)
 UPDATE_GOLDEN=1 .venv/bin/pytest tests/test_scenarios.py   # deliberate re-baseline after reviewing a behaviour change
 ```
@@ -17,6 +17,7 @@ UPDATE_GOLDEN=1 .venv/bin/pytest tests/test_scenarios.py   # deliberate re-basel
 | `test_ai.py` | Prompts render and schemas exist; validate, log and cache; schema violation rejected and logged; thesis citations to unknown fact IDs rejected; CLI adapter success, auth, rate limit, non-JSON and timeout classification (fake binary); sandbox flags present |
 | `test_scenarios.py` | Reasoning scenarios (below), golden regression file `fixtures/golden_scenarios.json`, discovery with a fake AI |
 | `test_backtest.py` | **Causality:** causal pivots equal pivots on truncated history; fast signals equal brute-force live evaluation bar by bar (3 datasets); rewriting future bars cannot change past signals. **Exits:** target, stop, same-bar tie counts as stop, gap through stop (< −1R), gap over target, entry gaps skipped, time exit, censoring, R on planned risk, costs. **Statistics:** hand-computed values, drawdown, clustered CI wider when trades cluster, bootstrap difference. **Orchestration:** controls are same date, different instrument and matched geometry; deterministic reruns; one open position at a time; chronological splits; persistence and UI |
+| `test_factors.py` | Panel features are causal (future perturbation); fixed-horizon return uses the next open and the H-th close, with costs; a planted momentum effect is detected with monotone quintiles; a null universe gives no significant excess; rebalance periods do not overlap; earnings entry is the 2nd session after the IST event date, with dedup; event control is the same-date universe mean; deterministic block bootstrap; the pre-registered verdict rule; registry sizes match the pre-registration; `/hypotheses` renders |
 | `test_web_and_live.py` | Every page and API returns 200 on a seeded DB; command-bar routing; live checks (opt-in) |
 
 ## Reasoning scenarios (synthetic, deterministic)

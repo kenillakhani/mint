@@ -71,3 +71,47 @@ Results are appended at the bottom without editing the protocol.
 
 ## Results
 *(appended after the runs; the protocol above is not edited)*
+
+### Run `hy-20261029T144115-89118a` (registry commit `7bb14ce`, engine commit `9fd02a2`), 2026-10-29
+**Setup:**
+- **Panel:** 2,470 sessions × 99 stocks (2016-11 to 2026-10).
+- **Earnings:** 5,813 usable events.
+- **Benchmark:** NIFTY 50 price return over the training window was about +75%. The test window (2025-01 to
+  2026-10) was roughly flat.
+
+**Results.** Monthly figures are mean excess per rebalance period. H3 is per event. CIs are 95%.
+
+| Hypothesis | Chosen on train (grid) | Train | Validation | Test | Verdict |
+|---|---|---|---|---|---|
+| H1 momentum | `L126_S21_top10` (8) | +1.22% [+0.20, +2.36], t 2.16, n 66 | +0.93% [−0.57, +2.68], t 1.23, n 21 | **−1.22% [−2.08, −0.57], t −2.15**, n 20 | **inconclusive** |
+| H2 near 52w high | `top20` (2) | +0.13%, t 0.30 | −0.30% | −0.16% | not supported |
+| H3 post-earnings drift | `k10_H21` (4; all four negative on train) | −0.53%, t −1.42, n 513 | +0.51%, n 180 | +0.32%, n 179 | not supported |
+| H4 trend filter | `uptrend_all` (1) | +0.06%, t 0.18 | +0.15% | −0.12% | not supported |
+
+**Readings**
+- **H1 momentum** shows a consistent cross-sectional ordering across the whole sample: quintiles run Q1 −0.32% to
+  Q5 +0.47% per month.
+  - It **reversed sharply in the test period** (2025–26). Train t ≈ 2.2 as the best of 8 configurations is close
+    to what luck produces.
+  - By the pre-registered rule it is **inconclusive**: worth re-testing as data accumulates and on a broader
+    universe, not something to weight now.
+- **H3 post-earnings drift:** with entry on the second session after the announcement, positive surprises did
+  **not** outperform.
+  - Negative surprises (≤ −10%, n 773) slightly underperformed: −0.57% [−1.24, +0.05].
+  - Quintiles are not monotone. The drift, if any, is captured within the first session, or Yahoo consensus is
+    too noisy.
+- **H4:** an uptrend label on its own adds nothing. That matches iteration 2, where pullbacks in uptrends showed
+  no edge.
+
+**Consequences applied** (pre-declared rules; `config/default.yaml`):
+- `setup` 1.5 → **0.25**
+- `trend` 1.0 → **0.25**
+- `relative_strength` 1.0 → **0.25**
+  - The rule names H1's `L=126, S=0` configuration, which is the score's RS definition. That configuration's
+    train t is 1.90, below the 2.0 gate.
+  - The strict reading was applied rather than borrowing the H1-level "inconclusive" verdict from a different
+    configuration. This interpretation is disclosed here.
+- `earnings_surprise` (0.5) is **unchanged**. The pre-declared rules did not cover it, although H3 found no
+  drift. That decision is left to the user.
+- **Fundamental components** are unchanged; they are untestable until point-in-time fundamentals exist.
+- **No new components** were added, because no hypothesis was supported.

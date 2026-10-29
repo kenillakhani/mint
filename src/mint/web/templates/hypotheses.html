@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Hypotheses{% endblock %}
+{% macro r(x, d=2) %}{% if x is not defined or x is none or x != x %}–{% else %}{{ '%+.*f'|format(d, x) }}{% endif %}{% endmacro %}
+{% macro cell(st) %}{% if st and st.n %}<td class="n">{{ st.n }}</td><td class="n {{ st.mean_excess_pct|cls }}"><b>{{ r(st.mean_excess_pct) }}%</b></td>
+  <td class="muted">[{{ r(st.ci95_pct[0]) }}, {{ r(st.ci95_pct[1]) }}]</td><td class="n">{{ r(st.t_stat) }}</td>
+  {% else %}<td colspan="4" class="muted">–</td>{% endif %}{% endmacro %}
+{% block body %}
+{% if not run %}<div class="panel"><div class="body note">No hypothesis run yet: <code>mint hypotheses</code>.</div></div>{% else %}
+<div class="disclaimer">
+  Pre-registered protocol: <code>docs/hypotheses.md</code> at commit <span class="mono">{{ run.registry_commit }}</span> (committed before the first run).
+  Configurations are chosen on <b>train</b> only; validation and test are shown for every configuration for transparency but never used to choose.
+  Excess = selected minus equal-weight eligible universe, same dates, same costs, next-open entry, fixed holding period.
+  Universe: today's {{ run.index }} (survivorship-biased). Run {{ run.run_id }} · splits train ≤ {{ run.bounds.train_end }} · validation ≤ {{ run.bounds.validation_end }} · test after ·
+  panel {{ run.panel.sessions }} sessions × {{ run.panel.instruments }} stocks · {{ run.panel.earnings_events }} earnings events.
+</div>
+{% for name, h in run.results.items() %}
+<div class="panel" style="margin-bottom:12px">
+  <h3>{{ name|replace('_', ' ') }} <small>chosen on train: <b>{{ h.chosen }}</b> · verdict
+    <span class="tag {{ 'qualifying' if h.verdict == 'supported' else 'below_threshold' if h.verdict == 'inconclusive' else 'incomplete' }}">{{ h.verdict }}</span></small></h3>
+  <div class="grid g2" style="grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr)">
+    <div class="scroll"><table>
+      <thead><tr><th>Config</th><th class="n">Train n</th><th class="n">Excess</th><th>95% CI</th><th class="n">t</th>
+        <th class="n">Val n</th><th class="n">Excess</th><th>95% CI</th><th class="n">t</th>
+        <th class="n">Test n</th><th class="n">Excess</th><th>95% CI</th><th class="n">t</th></tr></thead>
+      {% for c in h.configs %}<tr{% if c.config == h.chosen %} style="background:#1d232b"{% endif %}>
+        <td class="mono">{{ c.config }}{% if c.config == h.chosen %} ◂{% endif %}</td>
+        {{ cell(c.splits.get('train')) }}
+        <td colspan="8" style="padding:0">{% if c.config == h.chosen %}<table style="width:100%"><tr>{{ cell(c.splits.get('validation')) }}{{ cell(c.splits.get('test')) }}</tr></table>
+          {% else %}<span class="muted" style="padding-left:7px">not chosen — out-of-sample not used</span>{% endif %}</td>
+      </tr>{% endfor %}
+    </table>
+    {% set ch = (h.configs|selectattr('config', 'equalto', h.chosen)|first) %}
+    {% set q = (ch.splits.get('all') or {}).get('quintile_excess_pct') or h.get('surprise_quintiles_pct') %}
+    {% if q %}<div class="note" style="padding:4px 7px">Quintiles of the signal, mean excess % (all splits; monotone rise = consistent ranking):
+      {% for k, v in q.items() %}<span class="mono {{ v|cls }}" style="margin-left:8px">{{ k }} {{ r(v) }}</span>{% endfor %}</div>{% endif %}
+    {% if h.negative_surprise_check and h.negative_surprise_check.splits.get('all') %}{% set n = h.negative_surprise_check.splits.get('all') %}<div class="note" style="padding:4px 7px">
+      Negative-surprise check ({{ h.negative_surprise_check.config }}, surprise ≤ −k): n {{ n.n }}, excess {{ r(n.mean_excess_pct) }}% [{{ r(n.ci95_pct[0]) }}, {{ r(n.ci95_pct[1]) }}].</div>{% endif %}
+    </div>
+    <div><div id="c_{{ name }}" style="height:200px"></div><div class="note" style="padding:0 7px">Cumulative excess % of the chosen config (train → validation → test).</div></div>
+  </div>
+</div>
+{% endfor %}
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
+<script>
+const curves = {{ curves|tojson }};
+const bounds = {{ (run.bounds if run else {})|tojson }};
+Object.entries(curves).forEach(([name, data]) => {
+  const el = document.getElementById('c_' + name); if (!el) return;
+  const chart = LightweightCharts.createChart(el, { autoSize: true, layout: { background: { color: '#12161b' }, textColor: '#7d8894' },
+    grid: { vertLines: { color: '#1a1f25' }, horzLines: { color: '#1a1f25' } } });
+  const s = chart.addLineSeries({ color: '#f5a623', lineWidth: 2, priceLineVisible: false });
+  s.setData(data);
+  s.setMarkers([bounds.train_end, bounds.validation_end].map((t, i) => ({ time: t, position: 'aboveBar', color: '#58a6ff', shape: 'arrowDown', text: i ? 'test →' : 'val →' }))
+    .filter(m => data.some(d => d.time >= m.time)).map(m => ({ ...m, time: data.find(d => d.time >= m.time).time })));
+  chart.timeScale().fitContent();
+});
+</script>
+{% endblock %}

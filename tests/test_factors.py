@@ -120,3 +120,27 @@ def test_registry_matches_preregistration():
     reg = factors.registry()
     assert {k: len(v) for k, v in reg.items()} == {"H1_momentum": 8, "H2_near_52w_high": 2,
                                                    "H3_post_earnings_drift": 4, "H4_trend_filter": 1}
+
+
+def test_hypotheses_page_renders(db):
+    from fastapi.testclient import TestClient
+    from mint.backtest.hypothesis_runner import run_hypotheses
+    from mint.core.models import Instrument, Provenance
+    from mint.storage import repo
+    from mint.storage.db import connect
+    from mint.web.app import app
+    from datetime import datetime, timezone
+    c = TestClient(app)
+    assert c.get("/hypotheses").status_code == 200  # empty state
+    prov = Provenance(source="yahoo", retrieved_at=datetime.now(timezone.utc))
+    bars = universe(n_inst=35, n_days=600)
+    insts = [Instrument(instrument_id=k, exchange="NSE", symbol=k[4:], name=k) for k in bars]
+    from mint.config import load_config
+    with connect() as con:
+        repo.upsert_instruments(con, insts, prov, index_name=load_config()["universe"]["index"])
+        for k, b in bars.items():
+            repo.upsert_bars(con, k, b, "split_adjusted", prov)
+    run = run_hypotheses(echo=None)
+    assert set(run["results"]) == set(factors.registry())
+    page = c.get("/hypotheses")
+    assert page.status_code == 200 and "Pre-registered protocol" in page.text and run["run_id"] in page.text

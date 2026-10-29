@@ -57,12 +57,15 @@ backtest:
 scoring:
   # Weights are relative; missing components are excluded and re-normalised, and coverage is reported.
   min_coverage: 0.5             # below this share of weight with data, the total score is withheld
+  # Technical weights were set by the pre-registered rules in docs/hypotheses.md after run hy-20261029T144115-89118a:
+  # setup (no edge, iteration 2), relative_strength (H1 L126/S0: train t 1.90 < 2) and trend (H4 not supported)
+  # are kept visible at 0.25. Fundamental components are untested (no point-in-time history yet).
   weights:
     fundamental_quality: 1.0
     fundamental_momentum: 1.0
-    earnings_surprise: 0.5
-    relative_strength: 1.0
-    trend: 1.0
-    setup: 1.5
+    earnings_surprise: 0.5      # H3 (post-earnings drift) not supported; not covered by the pre-declared rules
+    relative_strength: 0.25
+    trend: 0.25
+    setup: 0.25
     liquidity: 0.5
     valuation: 0.5
