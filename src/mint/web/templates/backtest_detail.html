@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}{{ run.run_id }}{% endblock %}
+{% macro r(x, d=2) %}{% if x is not defined or x is none or x != x %}–{% else %}{{ '%+.*f'|format(d, x) }}{% endif %}{% endmacro %}
+{% macro ci(c) %}{% if c and c[0] is not none %}<span class="muted">[{{ r(c[0]) }}, {{ r(c[1]) }}]</span>{% endif %}{% endmacro %}
+{% macro edge(e) %}{% if e and e[0] is not none %}<span class="{{ 'up' if e[1] > 0 else 'dn' if e[2] < 0 else '' }}">{{ r(e[0]) }}</span> <span class="muted">[{{ r(e[1]) }}, {{ r(e[2]) }}]</span>{% else %}–{% endif %}{% endmacro %}
+{% block body %}
+{% set s = run.summary %}{% set p = run.params %}
+<p><a href="/backtests">← runs</a> · <span class="mono">{{ run.run_id }}</span> · entry {{ p.entry }} · max hold {{ p.max_hold }} bars ·
+  {{ p.baseline_samples }} controls/signal · seed {{ p.seed }} · data {{ run.fingerprint.bars }} bars {{ run.fingerprint.first_date }}→{{ run.fingerprint.last_date }}
+  ({{ s.instruments_used }} instruments) · v{{ run.code_version }}</p>
+<div class="disclaimer">{% for c in s.caveats %}<div>• {{ c }}</div>{% endfor %}</div>
+
+<div class="panel" style="margin-bottom:12px"><h3>Results by setup, stream and split <small>R = net P&amp;L / planned risk · CI = 95% bootstrap clustered by signal month ·
+  edge = signal E[R] − control E[R] (green only if the CI excludes 0)</small></h3>
+<div class="scroll"><table>
+  <thead><tr><th>Setup</th><th>Stream</th><th>Split</th><th class="n">N</th><th class="n">Win %</th><th class="n">Breakeven %</th><th class="n">E[R]</th><th>95% CI</th>
+    <th class="n">PF</th><th class="n">Target / stop / time %</th><th class="n">Hold</th><th class="n">Max DD (R)</th><th class="n">Random E[R]</th><th class="n">Uptrend E[R]</th>
+    <th>Edge vs random</th><th>Edge vs uptrend</th><th class="n">NIFTY %</th></tr></thead>
+  {% for row in s.rows %}{% set g = row.signal %}{% if g.n %}<tr{% if row.split == 'all' %} style="background:#161b21"{% endif %}>
+    <td>{{ row.setup }}</td><td>{{ row.stream }}</td><td>{{ row.split }}</td><td class="n">{{ g.n }}</td>
+    <td class="n">{{ '%.1f'|format(g.win_rate*100) }}</td><td class="n muted">{{ '%.1f'|format(g.breakeven_win_rate_at_avg_rr*100) if g.breakeven_win_rate_at_avg_rr else '–' }}</td>
+    <td class="n {{ g.expectancy_r|cls }}"><b>{{ r(g.expectancy_r) }}</b></td><td>{{ ci(g.expectancy_ci95) }}</td>
+    <td class="n">{{ '%.2f'|format(g.profit_factor) if g.profit_factor else '–' }}</td>
+    <td class="n muted">{{ '%.0f'|format(g.exit_target*100) }} / {{ '%.0f'|format(g.exit_stop*100) }} / {{ '%.0f'|format(g.exit_time*100) }}</td>
+    <td class="n">{{ '%.0f'|format(g.avg_bars_held) }}</td><td class="n dn">{{ '%.1f'|format(g.max_drawdown_r) }}</td>
+    <td class="n">{{ r(row.random_same_date.expectancy_r) }}</td><td class="n">{{ r(row.uptrend_same_date.expectancy_r) }}</td>
+    <td>{{ edge(row.edge_vs_random_same_date) }}</td><td>{{ edge(row.edge_vs_uptrend_same_date) }}</td>
+    <td class="n muted">{{ s.benchmark.get(row.split)|num(1) if s.benchmark else '–' }}</td></tr>{% endif %}{% endfor %}
+</table></div>
+<div class="note" style="padding:0 10px 6px">Splits: train {{ s.split_bounds.start }} → {{ s.split_bounds.train_end }} · validation → {{ s.split_bounds.validation_end }} ·
+  test → {{ s.split_bounds.end }}. "qualifying" = trades the live system would flag (all filters pass); "all" = every detected setup incl. below-threshold.
+  Breakeven % = 1/(1+avg planned net R:R).</div></div>
+
+<div class="grid g2">
+  <div class="panel"><h3>Cumulative R <small>
+    {% for st in setups %}{% for sm in ['qualifying', 'all'] %}<a href="?setup={{ st }}&stream={{ sm }}" class="{{ 'on' if st == setup and sm == stream }}" style="margin-left:8px">{{ st }}/{{ sm }}</a>{% endfor %}{% endfor %}
+    </small></h3><div id="eq" style="height:340px"></div>
+    <div class="note" style="padding:0 10px 6px">Amber = signals ({{ setup }}/{{ stream }}); grey = same-date random; blue = same-date uptrend (controls scaled 1/{{ p.baseline_samples }}).</div></div>
+  <div class="panel"><h3>Recent signal trades <small>{{ setup }} / {{ stream }}</small></h3><div class="scroll" style="max-height:380px"><table class="sortable">
+    <thead><tr><th>Signal</th><th>Symbol</th><th class="n">Entry</th><th class="n">Stop</th><th class="n">Target</th><th>Exit</th><th class="n">Bars</th><th class="n">R</th></tr></thead>
+    <tbody>{% for t in recent %}<tr><td class="mono muted">{{ t.signal_date.strftime('%Y-%m-%d') if t.signal_date else '' }}</td>
+      <td><a href="/c/{{ t.instrument_id.split(':')[1] }}">{{ t.instrument_id.split(':')[1] }}</a>{% if t.discontinuity %} <span class="tag warning" title="price discontinuity near trade">!</span>{% endif %}</td>
+      <td class="n">{{ t.entry|num }}</td><td class="n dn">{{ t.stop|num }}</td><td class="n up">{{ t.target|num }}</td>
+      <td class="muted">{{ t.exit_reason }}</td><td class="n">{{ t.bars_held|num(0) if t.bars_held == t.bars_held else '' }}</td>
+      <td class="n {{ t.r_net|cls }}">{{ r(t.r_net) if t.r_net == t.r_net else '' }}</td></tr>{% endfor %}</tbody></table></div></div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
+<script>
+(async () => {
+  const r = await fetch('/api/backtests/{{ run.run_id }}/equity?setup={{ setup }}&stream={{ stream }}'); const d = await r.json();
+  const chart = LightweightCharts.createChart(document.getElementById('eq'), { autoSize: true,
+    layout: { background: { color: '#12161b' }, textColor: '#7d8894' }, grid: { vertLines: { color: '#1a1f25' }, horzLines: { color: '#1a1f25' } } });
+  [['signal', '#f5a623', 2], ['random_same_date', '#7d8894', 1], ['uptrend_same_date', '#58a6ff', 1]].forEach(([k, col, w]) => {
+    if (d[k]) chart.addLineSeries({ color: col, lineWidth: w, priceLineVisible: false }).setData(d[k]); });
+  chart.timeScale().fitContent();
+})();
+</script>
+{% endblock %}

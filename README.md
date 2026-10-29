@@ -1,0 +1,56 @@
+# MINT — Market INTelligence terminal
+
+A personal, locally running research environment for **swing trading Indian equities (NSE)**. It ingests official
+exchange data and secondary market data, computes documented fundamental and technical metrics, detects
+rule-defined swing setups with entry / invalidation / target and **cost-aware reward-to-risk**, ranks candidates
+with a transparent score, links companies through a provenance-tracked relationship graph, and uses Claude
+(via the local `claude` CLI) to interpret events and review theses **grounded in computed facts**.
+
+> Research and decision support only. No orders are placed. A good reward/risk ratio or score is not evidence of
+> positive expected value. The v1 setup rules **were backtested over 10 years and showed no edge** over same-date
+> random controls (`docs/strategies.md`); treat their plans as risk definitions, not signals.
+
+## Quick start
+
+```bash
+python3.12 -m venv .venv && .venv/bin/pip install -e ".[dev]"
+.venv/bin/mint ingest          # NIFTY 100: NSE constituents, 10y Yahoo prices+fundamentals, NSE filings, bhavcopy cross-check (~6 min)
+.venv/bin/mint analyze         # technicals, fundamentals, setups, scores -> analysis_snapshots
+.venv/bin/mint serve           # http://127.0.0.1:8765  (press / for the command bar: type a symbol, OPP, NEWS, GRAPH ...)
+```
+
+Other commands: `mint backtest` (event-study of the setup rules, ≈20 s), `mint opportunities [--all]`, `mint company KOTAKBANK [--json]`, `mint health`,
+`mint discover "<event text>" [--source URL]`, `mint research KOTAKBANK`.
+AI commands need a logged-in Claude Code CLI (`claude auth`); everything else works without it.
+
+## What works today (iterations 1–2)
+
+| Capability | Status |
+|---|---|
+| Universe from NSE index constituent files (NIFTY 50/100/500), fixture fallback labelled `fixture` | working, live |
+| Daily OHLCV (Yahoo, split-adjusted, 2y) + NSE UDiFF bhavcopy (official, unadjusted) cross-check | working, live |
+| Data-quality checks: OHLC consistency, gaps, duplicates, stale, extreme moves, source conflicts, holiday placeholder bars | working |
+| Quarterly/annual statements (Yahoo), earnings dates + EPS consensus/surprise, market cap | working; gaps at source shown, not filled |
+| Ratios with validity rules: margins, ROE, ROCE, D/E, interest cover, cash conversion, P/E, P/B, P/S, EV/EBITDA, FCF yield; TTM only on 4 consecutive quarters | working |
+| NSE corporate announcements with dissemination timestamps, rule-based category + materiality, dedup | working, live |
+| Technicals: SMA/EMA, Wilder RSI/ATR, MACD, swing pivots (no look-ahead), RS vs NIFTY, ADV | working |
+| Setups: breakout from tight base, trend pullback → entry / stop / structural target / net R:R with Indian delivery costs | working |
+| Transparent composite score (8 components, configurable weights, coverage, withheld below 50% coverage) | working |
+| Relationship graph (verified NSE industry membership; AI hypotheses; traversal with path confidence) | working, v1 |
+| Event → affected companies (`discover`) and grounded thesis review (`research`) via `claude -p` with JSON schema | working, live |
+| Web terminal: overview, opportunities, company page (chart, plan, score, ratios, quarters, peers, filings, provenance), filings, graph, discover, data health | working |
+| Event-study backtest of the live rules: causal (proven by tests), next-open entry, gap-aware exits, costs, same-date random/uptrend controls, month-clustered CIs, chronological splits, persisted runs, `/backtests` UI, evidence on every trade plan | working (iteration 2) |
+| 10-year price history; index-constituent snapshots for future survivorship-safe universes | working (iteration 2) |
+| Portfolio-level simulation, alerts/scheduling, XBRL fundamentals, shareholding, news RSS, company-level segment exposure | **not yet** — see roadmap |
+
+## Documentation
+- `docs/research.md` — ecosystem survey, Bloomberg workflow analysis, component verdicts
+- `docs/architecture.md` — module boundaries, data contracts, flows
+- `docs/data-sources.md` — providers, coverage, licensing, limitations
+- `docs/metrics.md`, `docs/strategies.md` — exact definitions of every metric and setup rule, and backtest evidence
+- `docs/testing.md` — test strategy, scenarios, known gaps
+- `docs/roadmap.md`, `docs/decisions/` (ADRs), `CHANGELOG.md`, `CLAUDE.md` (agent instructions)
+
+## Data terms
+NSE data is owned by NSE; Yahoo data is for personal use. This tool is for personal, local, non-redistributed use.
+Bind the server to localhost only. Charts by [TradingView Lightweight Charts](https://www.tradingview.com/) (Apache-2.0).

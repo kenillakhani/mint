@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Data{% endblock %}
+{% block body %}
+{% if h.error %}<div class="panel"><div class="body warn">{{ h.error }}</div></div>{% endif %}
+<div class="grid g2">
+  <div class="grid" style="align-content:start">
+    <div class="panel"><h3>Datasets by source <small>freshness = latest observation in the data, not retrieval time</small></h3><table>
+      <thead><tr><th>Dataset</th><th>Source</th><th>Origin</th><th class="n">Rows</th><th class="n">Instruments</th><th>Latest observation</th><th>Retrieved</th></tr></thead>
+      {% for s in h.sources %}<tr><td>{{ s.dataset }}</td><td class="mono">{{ s.source }}</td><td><span class="tag {{ s.origin }}">{{ s.origin }}</span></td>
+        <td class="n">{{ s.rows }}</td><td class="n">{{ s.instruments }}</td><td class="mono">{{ s.latest if s.latest == s.latest else '' }}</td>
+        <td class="mono muted">{{ s.retrieved.strftime('%Y-%m-%d %H:%M') if s.retrieved else '' }}</td></tr>{% endfor %}</table></div>
+    <div class="panel"><h3>Data-quality issues <small>latest ingest run</small></h3><table>
+      <thead><tr><th>Severity</th><th>Check</th><th class="n">Count</th><th>Example</th><th>Detail</th></tr></thead>
+      {% for i in h.issues %}<tr><td><span class="tag {{ i.severity }}">{{ i.severity }}</span></td><td class="mono">{{ i.check_name }}</td><td class="n">{{ i.n }}</td>
+        <td>{{ i.example or '' }}</td><td class="wrap muted">{{ i.detail }}</td></tr>{% endfor %}</table></div>
+  </div>
+  <div class="grid" style="align-content:start">
+    <div class="panel"><h3>Ingest runs</h3><table>
+      {% for r in h.runs %}<tr><td class="mono muted">{{ r.started_at.strftime('%m-%d %H:%M') }}</td><td><span class="tag {{ 'qualifying' if r.status == 'ok' else 'below_threshold' if r.status == 'partial' else 'incomplete' }}">{{ r.status }}</span></td>
+        <td class="n">{{ r.items_ok }} ok</td><td class="n">{{ r.items_failed }} fail</td></tr>
+        {% if r.message %}<tr><td colspan="4" class="wrap muted" style="font-size:11px">{{ r.message[:600] }}</td></tr>{% endif %}{% endfor %}</table></div>
+    <div class="panel"><h3>AI calls</h3><table>
+      {% for a in h.ai_calls %}<tr><td class="mono">{{ a.task }}</td><td>{{ a.status }}</td><td class="n">{{ a.n }}</td><td class="n">${{ a.cost_usd|num(4) }}</td></tr>{% endfor %}</table></div>
+    <div class="panel"><h3>Graph edges</h3><table>
+      {% for g in h.graph %}<tr><td><span class="tag {{ g.status }}">{{ g.status }}</span></td><td class="mono muted">{{ g.created_by }}</td><td class="n">{{ g.n }}</td></tr>{% endfor %}</table></div>
+  </div>
+</div>
+{% endblock %}

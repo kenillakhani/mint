@@ -1,0 +1,168 @@
+"""Analysis job: for each instrument compute technicals, fundamentals, setup + trade plan, then
+cross-sectional ranks and the composite score. Results are persisted to analysis_snapshots so the UI and
+later reviews can see exactly what was flagged, when, and why.
+
+`analyze_instrument` is a pure function of its inputs (no DB, no network) and is what the tests exercise.
+"""
+
+from __future__ import annotations
+
+from datetime import date, datetime, timezone
+from typing import Any
+
+import pandas as pd
+
+from mint.analytics import fundamentals as fa
+from mint.analytics import scoring, setups
+from mint.analytics.technicals import compute_indicators, trend_state
+from mint.config import load_config
+from mint.core.models import Instrument, SetupStatus
+from mint.data import quality
+from mint.pipeline.ingest import BENCHMARK_ID
+from mint.storage import repo
+from mint.storage.db import connect
+
+
+def _f(x) -> float | None:
+    return None if x is None or pd.isna(x) else float(x)
+
+
+def _bars_frame(bars: pd.DataFrame) -> pd.DataFrame:
+    df = bars.copy()
+    df.index = pd.to_datetime(df["date"])
+    return df[["open", "high", "low", "close", "volume"]].astype(float)
+
+
+def next_and_last_earnings(earnings: pd.DataFrame, now: datetime) -> tuple[dict | None, dict | None]:
+    if earnings is None or earnings.empty:
+        return None, None
+    e = earnings.copy()
+    e["event_time"] = pd.to_datetime(e["event_time"], utc=True)
+    future = e[e["event_time"] > now].sort_values("event_time")
+    past = e[(e["event_time"] <= now) & e["eps_reported"].notna()].sort_values("event_time")
+    nxt = future.iloc[0].to_dict() if not future.empty else None
+    last = past.iloc[-1].to_dict() if not past.empty else None
+    return nxt, last
+
+
+def analyze_instrument(inst: Instrument, bars: pd.DataFrame, bench_close: pd.Series | None, fin: pd.DataFrame,
+                       earnings: pd.DataFrame, snapshot: dict, cfg: dict, now: datetime | None = None) -> dict[str, Any]:
+    now = now or datetime.now(timezone.utc)
+    out: dict[str, Any] = {"instrument_id": inst.instrument_id, "symbol": inst.symbol, "name": inst.name,
+                           "industry": inst.industry, "data_flags": []}
+    if bars.empty:
+        out.update(status=SetupStatus.INCOMPLETE.value, as_of=None, data_flags=["no price data"])
+        return out
+    bars, _ = quality.drop_placeholder_bars(bars)  # also protects data stored before this rule existed
+    out["data_flags"] += quality.price_discontinuities(bars)
+    df = _bars_frame(bars)
+    ind = compute_indicators(df, bench_close)
+    last = ind.iloc[-1]
+    slope = _f(ind["sma200"].iloc[-1] - ind["sma200"].iloc[-21]) if len(ind) > 21 else None
+    state = trend_state(last, slope)
+    out["as_of"] = ind.index[-1].date().isoformat()
+    out["price"] = {
+        "close": _f(last["close"]), "change_1d_pct": _f(ind["close"].pct_change().iloc[-1] * 100),
+        "ret_1w_pct": _f(last["ret_5"] * 100), "ret_1m_pct": _f(last["ret_21"] * 100),
+        "ret_3m_pct": _f(last["ret_63"] * 100), "ret_6m_pct": _f(last["ret_126"] * 100),
+        "high_52w": _f(last["high_252"]), "low_52w": _f(last["low_252"]),
+        "pct_from_52w_high": _f((last["close"] / last["high_252"] - 1) * 100) if pd.notna(last["high_252"]) else None,
+    }
+    out["technicals"] = {k: _f(last.get(k)) for k in ("sma20", "sma50", "sma200", "rsi14", "atr14", "macd", "signal",
+                                                       "hist", "vol_ratio", "adv20_value", "rs_63", "rs_126")}
+    out["technicals"]["trend"] = state
+    out["technicals"]["atr_pct"] = _f(last["atr14"] / last["close"] * 100) if pd.notna(last["atr14"]) else None
+
+    # Fundamentals
+    mcap = _f(snapshot.get("market_cap")) if snapshot else None
+    is_fin = fa.is_financial_industry(inst.industry)
+    ratios = fa.key_ratios(fin, mcap, is_financial=is_fin) if not fin.empty else {}
+    momentum = fa.latest_quarter_momentum(fin) if not fin.empty else {}
+    qt = fa.quarterly_table(fin) if not fin.empty else pd.DataFrame()
+    out["fundamentals"] = {
+        "market_cap": mcap, "is_financial": is_fin,
+        "ratios": {k: m.model_dump() for k, m in ratios.items()},
+        "momentum": {k: m.model_dump() for k, m in momentum.items()},
+        "quarters": qt.head(8).to_dict("records") if not qt.empty else [],
+        "pit_coverage": _pit_coverage(fin),
+        "basis": sorted(fin["basis"].unique().tolist()) if not fin.empty else [],
+    }
+    if fin.empty:
+        out["data_flags"].append("no fundamentals")
+    nxt, lst = next_and_last_earnings(earnings, now)
+    out["earnings"] = {
+        "next": {"time": str(nxt["event_time"]), "eps_estimate": _f(nxt.get("eps_estimate"))} if nxt else None,
+        "last": {"time": str(lst["event_time"]), "eps_reported": _f(lst.get("eps_reported")),
+                 "eps_estimate": _f(lst.get("eps_estimate")), "surprise_pct": _f(lst.get("surprise_pct"))} if lst else None,
+    }
+
+    # Setup + plan
+    next_event = None
+    if nxt is not None and (pd.Timestamp(nxt["event_time"]) - pd.Timestamp(now)).days <= 56:
+        next_event = f"earnings expected {pd.Timestamp(nxt['event_time']).date()}"
+    plan = setups.evaluate(ind, cfg["setups"], cfg["risk"], next_event)
+    out["plan"] = plan.model_dump(mode="json")
+    out["status"] = plan.status.value
+
+    # Score inputs that do not need the cross-section
+    days_since = (now - pd.Timestamp(lst["event_time"])).days if lst else None
+    out["_score_parts"] = {
+        "fundamental_quality": scoring.fundamental_quality(ratios),
+        "fundamental_momentum": scoring.fundamental_momentum(momentum) if momentum else (None, "No quarterly data", {}),
+        "earnings_surprise": scoring.earnings_surprise(_f(lst.get("surprise_pct")) if lst else None, days_since),
+        "trend": scoring.trend(state, out["price"]["pct_from_52w_high"]),
+        "setup": scoring.setup(plan, cfg["risk"]["min_reward_risk"]),
+        "liquidity": scoring.liquidity(_f(last.get("adv20_value"))),
+    }
+    out["_pe"] = ratios["pe"].value if ratios.get("pe") is not None and ratios["pe"].ok else None
+    return out
+
+
+def _pit_coverage(fin: pd.DataFrame) -> dict:
+    if fin.empty:
+        return {"periods": 0, "with_available_at": 0}
+    p = fin.drop_duplicates(["period_end", "period_type"])
+    return {"periods": int(len(p)), "with_available_at": int(p["available_at"].notna().sum())}
+
+
+def finalize(results: list[dict], cfg: dict) -> list[dict]:
+    """Cross-sectional components (relative strength percentile, P/E vs industry peers) + composite score."""
+    rs = scoring.percentile_ranks({r["instrument_id"]: (r.get("technicals") or {}).get("rs_126") for r in results})
+    by_ind: dict[str, dict[str, float | None]] = {}
+    for r in results:
+        by_ind.setdefault(r.get("industry") or "?", {})[r["instrument_id"]] = r.get("_pe")
+    universe_pe = scoring.percentile_ranks({r["instrument_id"]: r.get("_pe") for r in results})
+    for r in results:
+        iid = r["instrument_id"]
+        parts = dict(r.pop("_score_parts", {}))
+        pe = r.pop("_pe", None)
+        peers = by_ind.get(r.get("industry") or "?", {})
+        if sum(v is not None for v in peers.values()) >= 3:
+            pe_pct, label = scoring.percentile_ranks(peers).get(iid), f"{r.get('industry')} peers in universe"
+        else:
+            pe_pct, label = universe_pe.get(iid), "the whole universe (too few industry peers)"
+        parts["relative_strength"] = scoring.relative_strength(rs.get(iid), (r.get("technicals") or {}).get("rs_126"))
+        parts["valuation"] = scoring.valuation(pe_pct if pe is not None else None, pe, label)
+        comp = scoring.composite(parts, cfg["scoring"]["weights"], cfg["scoring"].get("min_coverage", 0.5))
+        r["score"] = comp.model_dump()
+    order = {"qualifying": 0, "below_threshold": 1, "no_setup": 2, "incomplete": 3}
+    return sorted(results, key=lambda r: (order.get(r.get("status"), 9), -((r.get("score") or {}).get("total") or 0)))
+
+
+def run_analysis(index_name: str | None = None, now: datetime | None = None) -> list[dict]:
+    cfg = load_config()
+    index_name = index_name or cfg["universe"]["index"]
+    now = now or datetime.now(timezone.utc)
+    with connect(read_only=True) as con:
+        insts = repo.instruments(con, index_name)
+        bench = repo.bars(con, BENCHMARK_ID)
+        bench_close = pd.Series(bench["close"].values, index=pd.to_datetime(bench["date"])) if not bench.empty else None
+        inputs = [(i, repo.bars(con, i.instrument_id), repo.financials(con, i.instrument_id),
+                   repo.earnings(con, i.instrument_id), repo.latest_snapshot(con, i.instrument_id)) for i in insts]
+    results = [analyze_instrument(i, b, bench_close, f, e, s, cfg, now) for i, b, f, e, s in inputs]
+    results = finalize(results, cfg)
+    with connect() as con:
+        for r in results:
+            repo.save_analysis(con, r["instrument_id"], r.get("as_of") or date.today().isoformat(), r.get("status"),
+                               (r.get("score") or {}).get("total"), r)
+    return results

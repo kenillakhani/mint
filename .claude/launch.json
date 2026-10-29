@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "mint-web",
+      "runtimeExecutable": "/Users/kenillakhani/mystuff/trading/.venv/bin/mint",
+      "runtimeArgs": ["serve", "--port", "8765"],
+      "port": 8765
+    }
+  ]
+}

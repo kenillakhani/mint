@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}MINT{% endblock %} · MINT</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header class="top">
+  <span class="brand">MINT</span>
+  {% set p = request.url.path %}
+  <nav>
+    <a href="/" class="{{ 'on' if p == '/' }}">Overview</a>
+    <a href="/opportunities" class="{{ 'on' if p.startswith('/opp') }}">Opportunities</a>
+    <a href="/news" class="{{ 'on' if p.startswith('/news') }}">Filings</a>
+    <a href="/discover" class="{{ 'on' if p.startswith('/disc') }}">Discover</a>
+    <a href="/graph" class="{{ 'on' if p.startswith('/graph') }}">Graph</a>
+    <a href="/backtests" class="{{ 'on' if p.startswith('/backtest') }}">Backtests</a>
+    <a href="/health" class="{{ 'on' if p.startswith('/health') }}">Data</a>
+  </nav>
+  <form class="cmd" action="/go" method="get">
+    <input id="cmd" name="q" placeholder="SYMBOL ⏎  ·  OPP · NEWS · GRAPH · DISC · BT · HEALTH   ( / to focus )" autocomplete="off">
+  </form>
+</header>
+<main>{% block body %}{% endblock %}</main>
+<script>
+document.addEventListener('keydown', e => {
+  if (e.key === '/' && !['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) {
+    e.preventDefault(); document.getElementById('cmd').focus();
+  }
+});
+// Click-to-sort for any table.sortable (numeric-aware, uses data-v when present).
+document.querySelectorAll('table.sortable th').forEach((th, i) => th.addEventListener('click', () => {
+  const tb = th.closest('table').tBodies[0], rows = [...tb.rows], dir = th.dataset.dir === 'asc' ? -1 : 1;
+  th.dataset.dir = dir === 1 ? 'asc' : 'desc';
+  const val = r => { const c = r.cells[i]; const v = c.dataset.v ?? c.innerText.replace(/[₹,%+cr ]/g, '');
+                     const f = parseFloat(v); return isNaN(f) ? v : f; };
+  rows.sort((a, b) => { const x = val(a), y = val(b);
+    if (x === y) return 0; if (x === '–' || x === '') return 1; if (y === '–' || y === '') return -1;
+    return (x > y ? 1 : -1) * dir; });
+  rows.forEach(r => tb.appendChild(r));
+}));
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

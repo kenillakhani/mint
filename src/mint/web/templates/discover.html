@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Discover{% endblock %}
+{% block body %}
+<div class="grid g2">
+  <div class="panel"><h3>Event → affected companies <small>AI maps event to industries (hypotheses) · graph finds companies · deterministic analysis ranks</small></h3>
+    <div class="body">
+      <form method="post" action="/discover">
+        <textarea name="text" rows="5" placeholder="Paste a policy announcement, commodity move, news headline or your own observation…">{{ text }}</textarea>
+        <div style="display:flex; gap:8px; margin-top:6px"><input type="text" name="source" placeholder="source (URL or 'user')" style="flex:1">
+        <button>Analyse</button></div>
+      </form>
+      <div class="note">Runs <code>claude -p</code> once (≈30–90 s, result cached by input). The text is treated as untrusted data.</div>
+    </div></div>
+  <div class="panel"><h3>Past events</h3><div class="scroll" style="max-height:260px"><table>
+    {% for e in past %}<tr><td class="muted mono">{{ e.created_at.strftime('%m-%d %H:%M') }}</td><td><a href="/graph?entity={{ e.entity_id }}">{{ e.name[:90] }}</a></td></tr>{% endfor %}
+  </table></div></div>
+</div>
+{% if err %}<div class="panel" style="margin-top:12px"><h3>Failed</h3><div class="body warn">{{ err }}</div></div>{% endif %}
+{% if res %}{% set an = res.analysis %}
+<div class="disclaimer" style="margin-top:12px">Everything below the summary is a hypothesis chain. Only company→industry membership edges are verified (NSE classification); event→industry links are AI interpretations.
+{{ res.ai_meta.model }} · event_impact.{{ res.ai_meta.prompt_version }} · {{ 'cached' if res.ai_meta.cached else (res.ai_meta.cost_usd|num(4) ~ ' USD') }}</div>
+<div class="grid g2">
+  <div class="grid" style="align-content:start">
+    <div class="panel"><h3>Interpretation <small>{{ an.event_type }}</small></h3><div class="body">
+      <p>{{ an.summary }}</p><p class="muted">Novelty: {{ an.novelty_assessment }}</p>
+      <table><thead><tr><th>Industry / segment</th><th>Dir</th><th>Exposure</th><th>Horizon</th><th class="n">Conf</th><th>Mechanism</th></tr></thead>
+      {% for i in res.industries %}<tr><td><a href="/graph?entity={{ i.entity_id }}">{{ i.industry }}</a> {% if not i.in_graph %}<span class="tag speculative">new segment</span>{% endif %}</td>
+        <td class="{{ 'up' if i.direction == 'positive' else 'dn' if i.direction == 'negative' else 'muted' }}">{{ i.direction }}</td><td>{{ i.exposure }}</td>
+        <td>{{ i.horizon }}</td><td class="n">{{ i.confidence|num(2) }}</td><td class="wrap muted">{{ i.mechanism }}</td></tr>{% endfor %}</table>
+    </div></div>
+    <div class="panel"><h3>Candidates <small>{{ res.candidates|length }} exposed companies in universe</small></h3><div class="scroll"><table class="sortable">
+      <thead><tr><th>Company</th><th>Dir</th><th class="n">Path conf</th><th>Weakest</th><th>Setup</th><th class="n">R:R</th><th class="n">Score</th><th>Trend</th><th class="n">1M</th><th>Chain</th></tr></thead>
+      <tbody>{% for c in res.candidates %}<tr><td><a href="/c/{{ c.instrument_id.split(':')[1] }}">{{ c.instrument_id.split(':')[1] }}</a></td>
+        <td class="{{ 'up' if c.direction == 'positive' else 'dn' if c.direction == 'negative' else 'muted' }}">{{ c.direction }}</td>
+        <td class="n">{{ c.path_confidence|num(2) }}</td><td><span class="tag {{ c.weakest_status }}">{{ c.weakest_status }}</span></td>
+        <td><span class="tag {{ c.setup_status }}">{{ (c.setup_status or '-')|replace('_',' ') }}</span></td><td class="n">{{ c.rr_net|num }}</td>
+        <td class="n">{{ c.score|num(1) }}</td><td>{{ c.trend }}</td><td class="n {{ c.ret_1m_pct|cls }}">{{ c.ret_1m_pct|pct }}</td>
+        <td class="wrap chain" style="font-size:11px">{{ c.chain|join(' ⟶ ') }}</td></tr>{% endfor %}</tbody></table></div></div>
+  </div>
+  <div class="grid" style="align-content:start">
+    <div class="panel"><h3>Value chain hypotheses</h3><div class="body">{% for v in an.value_chain %}<div class="chain">{{ v.upstream }} → {{ v.downstream }} <span class="muted">({{ v.relation }}, {{ v.confidence|num(2) }})</span><br><span style="font-family:var(--sans)">{{ v.rationale }}</span></div>{% endfor %}</div></div>
+    <div class="panel"><h3>Uncertainties</h3><div class="body"><ul class="tight">{% for x in an.key_uncertainties %}<li>{{ x }}</li>{% endfor %}</ul></div></div>
+    <div class="panel"><h3>Evidence needed</h3><div class="body"><ul class="tight">{% for x in an.evidence_needed %}<li>{{ x }}</li>{% endfor %}</ul></div></div>
+    {% if res.gaps %}<div class="panel"><h3>Coverage gaps</h3><div class="body"><ul class="tight warn">{% for g in res.gaps %}<li>{{ g }}</li>{% endfor %}</ul></div></div>{% endif %}
+  </div>
+</div>
+{% endif %}
+{% endblock %}

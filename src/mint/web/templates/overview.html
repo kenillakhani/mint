@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}Overview{% endblock %}
+{% block body %}
+<div class="grid g4" style="margin-bottom:12px">
+  <div class="panel stat"><div class="l">NIFTY 50 {% if bench %}<span class="muted">{{ bench.date }}</span>{% endif %}</div>
+    {% if bench %}<div class="v">{{ bench.close|num }} <span class="{{ bench.chg|cls }}" style="font-size:13px">{{ bench.chg|pct(2) }}</span></div>
+    <div class="muted mono">1M {{ bench.ret_1m|pct }}</div>{% else %}<div class="v muted">–</div>{% endif %}</div>
+  <div class="panel stat"><div class="l">Qualifying setups</div><div class="v up">{{ counts.get('qualifying', 0) }}</div>
+    <div class="muted mono">below threshold {{ counts.get('below_threshold', 0) }}</div></div>
+  <div class="panel stat"><div class="l">Universe</div><div class="v">{{ rows|length }}</div>
+    <div class="muted mono">no setup {{ counts.get('no_setup', 0) }} · incomplete {{ counts.get('incomplete', 0) }}</div></div>
+  <div class="panel stat"><div class="l">Last analysis</div>
+    <div class="v" style="font-size:14px">{{ rows[0]._computed_at.strftime('%Y-%m-%d %H:%M') if rows else '–' }}</div>
+    <div class="muted mono">prices as of {{ rows[0].as_of if rows else '–' }}</div></div>
+</div>
+
+<div class="grid g2">
+  <div class="panel">
+    <h3>Universe <small>click headers to sort · score = transparent research rank, not a forecast</small></h3>
+    <div class="scroll" style="max-height:720px">
+    <table class="sortable">
+      <thead><tr><th>Symbol</th><th>Industry</th><th class="n">Close</th><th class="n">1D</th><th class="n">1M</th><th class="n">3M</th>
+        <th class="n">RS 6M</th><th>Trend</th><th class="n">RSI</th><th class="n">P/E</th><th class="n">ROE</th><th class="n">Rev YoY</th>
+        <th>Setup</th><th class="n">R:R</th><th class="n">Score</th><th class="n">Cov</th></tr></thead>
+      <tbody>
+      {% for r in rows %}{% set p = r.price or {} %}{% set t = r.technicals or {} %}{% set f = (r.fundamentals or {}).ratios or {} %}
+      {% set m = (r.fundamentals or {}).momentum or {} %}{% set sc = r.score or {} %}
+      <tr>
+        <td><a href="/c/{{ r.symbol }}">{{ r.symbol }}</a></td>
+        <td class="muted">{{ (r.industry or '')[:22] }}</td>
+        <td class="n">{{ p.close|num }}</td>
+        <td class="n {{ p.change_1d_pct|cls }}">{{ p.change_1d_pct|pct }}</td>
+        <td class="n {{ p.ret_1m_pct|cls }}">{{ p.ret_1m_pct|pct }}</td>
+        <td class="n {{ p.ret_3m_pct|cls }}">{{ p.ret_3m_pct|pct }}</td>
+        <td class="n {{ t.rs_126|cls }}" data-v="{{ t.rs_126 if t.rs_126 is not none else '' }}">{{ (t.rs_126 * 100)|pct if t.rs_126 is not none else '–' }}</td>
+        <td>{{ t.trend }}</td>
+        <td class="n">{{ t.rsi14|num(0) }}</td>
+        <td class="n">{{ f.pe.value|num(1) if f.pe else '–' }}</td>
+        <td class="n">{{ f.roe.value|num(1) if f.roe else '–' }}</td>
+        <td class="n {{ m.revenue_yoy.value|cls if m.revenue_yoy else '' }}">{{ m.revenue_yoy.value|pct if m.revenue_yoy else '–' }}</td>
+        <td><span class="tag {{ r.status }}">{{ (r.plan or {}).setup if r.status in ('qualifying','below_threshold') else r.status }}</span></td>
+        <td class="n">{{ (r.plan or {}).reward_risk_net|num }}</td>
+        <td class="n"><b>{{ sc.total|num(1) }}</b></td>
+        <td class="n muted">{{ ((sc.coverage or 0) * 100)|num(0) }}%</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% if not rows %}<div class="body note">No analysis yet. Run <code>mint ingest</code> then <code>mint analyze</code>.</div>{% endif %}
+    </div>
+  </div>
+  <div class="grid" style="align-content:start">
+    <div class="panel">
+      <h3>Industries <small>equal-weight avg of universe members</small></h3>
+      <div class="scroll" style="max-height:300px"><table class="sortable">
+        <thead><tr><th>Industry</th><th class="n">#</th><th class="n">1M</th><th class="n">3M</th><th class="n">Uptrend</th></tr></thead>
+        <tbody>{% for i in industries %}<tr><td><a href="/graph?entity={{ i.eid }}">{{ i.industry[:28] }}</a></td>
+          <td class="n">{{ i.n }}</td><td class="n {{ i.ret_1m|cls }}">{{ i.ret_1m|pct }}</td>
+          <td class="n {{ i.ret_3m|cls }}">{{ i.ret_3m|pct }}</td><td class="n">{{ i.uptrend }}/{{ i.n }}</td></tr>{% endfor %}</tbody>
+      </table></div>
+    </div>
+    <div class="panel">
+      <h3>Material filings <small>NSE · rule-classified</small></h3>
+      <div class="scroll" style="max-height:400px"><table>
+        <tbody>{% for n in news %}<tr><td class="muted mono">{{ n.disseminated_at.strftime('%d %b %H:%M') if n.disseminated_at else '' }}</td>
+          <td><a href="/c/{{ n.symbol }}">{{ n.symbol }}</a></td><td><span class="tag {{ n.materiality }}">{{ n.category|replace('_',' ') }}</span></td>
+          <td class="wrap"><a href="{{ n.attachment_url }}" target="_blank" rel="noopener">{{ (n.body or n.subject)[:110] }}</a></td></tr>{% endfor %}</tbody>
+      </table></div>
+    </div>
+  </div>
+</div>
+{% endblock %}

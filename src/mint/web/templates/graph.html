@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Graph{% endblock %}
+{% block body %}
+<div class="disclaimer">Edges carry status: <span class="tag verified">verified</span> sourced fact · <span class="tag hypothesis">hypothesis</span> plausible, unconfirmed (e.g. AI-proposed) ·
+<span class="tag speculative">speculative</span> weak. Path confidence multiplies edge confidences; a broad industry label is not revenue exposure.</div>
+<div class="grid g2">
+  <div class="panel"><h3>{{ names.get(entity, 'All relationships') if entity else 'All relationships' }} <small>{{ types.get(entity, '') }} {{ rels|length }} edges</small></h3>
+    <div class="scroll" style="max-height:75vh"><table>
+    <thead><tr><th>From</th><th>Relation</th><th>To</th><th>Status</th><th class="n">Conf</th><th>Impact</th><th>Horizon</th><th>Evidence / by</th></tr></thead>
+    <tbody>{% for r in rels %}<tr>
+      <td><a href="{{ '/c/' ~ r.src_id.split(':')[1] if types.get(r.src_id) == 'company' else '/graph?entity=' ~ r.src_id }}">{{ names.get(r.src_id, r.src_id)[:34] }}</a></td>
+      <td class="muted">{{ r.rel_type }}</td>
+      <td><a href="{{ '/c/' ~ r.dst_id.split(':')[1] if types.get(r.dst_id) == 'company' else '/graph?entity=' ~ r.dst_id }}">{{ names.get(r.dst_id, r.dst_id)[:34] }}</a></td>
+      <td><span class="tag {{ r.status }}">{{ r.status }}</span></td><td class="n">{{ r.confidence|num(2) }}</td>
+      <td class="{{ 'up' if r.impact_direction == 'positive' else 'dn' if r.impact_direction == 'negative' else 'muted' }}">{{ r.impact_direction }}</td>
+      <td class="muted">{{ r.horizon or '' }}</td>
+      <td class="wrap muted" style="font-size:11.5px">{% for e in r.evidence %}{{ e.summary or '' }} {% endfor %}<br><span class="mono">{{ r.created_by }}</span></td></tr>{% endfor %}</tbody>
+    </table></div></div>
+  <div class="grid" style="align-content:start">
+    {% if entity %}<div class="panel"><h3>Exposed companies <small>traversal ≤ 3 hops</small></h3><div class="scroll" style="max-height:340px"><table>
+      {% for x in exposed %}<tr><td><a href="/c/{{ x.company_id.split(':')[1] }}">{{ x.company_id }}</a></td><td class="n">{{ x.path_confidence|num(2) }}</td>
+        <td><span class="tag {{ x.weakest_status }}">{{ x.weakest_status }}</span></td><td>{{ x.net_direction }}</td><td class="n muted">{{ x.depth }} hop</td></tr>{% endfor %}
+    </table></div></div>{% endif %}
+    <div class="panel"><h3>Nodes <small>non-company entities</small></h3><div class="scroll" style="max-height:60vh"><table>
+      {% for n in nodes %}<tr><td><a href="/graph?entity={{ n.entity_id }}">{{ n.name[:60] }}</a></td><td class="muted">{{ n.entity_type }}</td></tr>{% endfor %}
+    </table></div></div>
+  </div>
+</div>
+{% endblock %}

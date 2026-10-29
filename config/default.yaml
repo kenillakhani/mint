@@ -1,0 +1,62 @@
+# Default configuration. Copy to config/local.yaml to override (local.yaml is git-ignored).
+# Every number here is a research assumption, not a fact about markets. Change it, re-run, compare.
+
+universe:
+  # Index whose constituents form the default research universe.
+  index: NIFTY 100
+  benchmark_symbol: "^NSEI"   # Yahoo symbol for the NIFTY 50 index (relative strength baseline)
+
+ingest:
+  price_history_period: "10y"  # yfinance period string; long history feeds the backtests
+  request_pause_seconds: 0.4   # politeness delay between provider calls
+
+ai:
+  provider: claude_cli          # claude_cli | disabled
+  model: sonnet                 # alias passed to `claude --model`; never hardcoded elsewhere
+  timeout_seconds: 180
+  max_retries: 1
+  max_budget_usd_per_call: 0.50
+  cache_ttl_hours: 168
+
+setups:
+  pullback:
+    max_distance_atr: 1.0       # close within N ATR of SMA20 or SMA50
+    rsi_min: 38
+    rsi_max: 62
+    swing_lookback: 15          # bars to search for the invalidation swing low
+    stop_buffer_atr: 0.25
+  breakout:
+    base_length: 20             # bars in the consolidation base
+    max_base_width_pct: 15.0    # (base high - base low) / base high
+    min_volume_ratio: 1.5       # breakout-day volume / 20d average volume
+    stop_atr: 1.0               # invalidation = breakout level - N ATR
+    max_extension_atr: 1.5      # skip if close already > breakout level + N ATR (chasing)
+  target_projection_atr: 3.0    # used ONLY when no structural resistance exists (labelled as projection)
+
+risk:
+  min_reward_risk: 2.0          # research filter, not a profitability guarantee
+  min_adv_inr: 50000000         # 20-day average traded value (₹5 crore) for liquidity
+  slippage_bps: 10              # per side, applied to entry and exit
+  reference_position_inr: 100000  # amortises fixed per-order charges (DP fee) into a per-share cost
+  # Approximate Indian delivery-equity costs (verify current rates with your broker; see docs/data-sources.md)
+  costs:
+    brokerage_pct: 0.0          # many discount brokers charge zero for delivery
+    stt_pct: 0.1                # both sides, delivery
+    exchange_txn_pct: 0.00297   # NSE, both sides
+    sebi_pct: 0.0001            # ₹10 per crore, both sides
+    stamp_duty_buy_pct: 0.015   # buy side only
+    gst_pct_on_fees: 18.0       # on brokerage + exchange + SEBI charges
+    dp_charge_per_sell_inr: 15.93
+
+scoring:
+  # Weights are relative; missing components are excluded and re-normalised, and coverage is reported.
+  min_coverage: 0.5             # below this share of weight with data, the total score is withheld
+  weights:
+    fundamental_quality: 1.0
+    fundamental_momentum: 1.0
+    earnings_surprise: 0.5
+    relative_strength: 1.0
+    trend: 1.0
+    setup: 1.5
+    liquidity: 0.5
+    valuation: 0.5

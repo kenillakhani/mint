@@ -1,0 +1,183 @@
+"""`mint` command-line interface: the research commands and the scheduler-friendly entry points."""
+
+from __future__ import annotations
+
+import json
+from typing import Optional
+
+import typer
+
+app = typer.Typer(add_completion=False, help="MINT - local market intelligence & swing research (NSE)")
+
+
+def _pct(v) -> str:
+    return "   n/a" if v is None else f"{v:+6.1f}"
+
+
+@app.command()
+def init() -> None:
+    """Create the local database (data/mint.duckdb)."""
+    from mint.storage.db import init_db
+    typer.echo(f"database ready: {init_db()}")
+
+
+@app.command()
+def ingest(index: Optional[str] = typer.Option(None, help="Index universe, default from config"),
+           limit: Optional[int] = typer.Option(None, help="Only the first N constituents"),
+           symbols: Optional[str] = typer.Option(None, help="Comma-separated NSE symbols"),
+           no_fundamentals: bool = False, announcement_days: int = 120, bhav_sessions: int = 5,
+           period: Optional[str] = typer.Option(None, help="Price history period (yfinance), default from config")) -> None:
+    """Fetch universe, prices, fundamentals, announcements; cross-check against NSE bhavcopy."""
+    from mint.pipeline.ingest import run_ingest
+    rep = run_ingest(index, limit, symbols.split(",") if symbols else None, not no_fundamentals,
+                     announcement_days, bhav_sessions, echo=typer.echo, period=period)
+    typer.echo(f"\nrun {rep.run_id}: {rep.status}; universe {rep.universe_source}; prices {rep.prices_ok}/{rep.instruments}; "
+               f"fundamentals {rep.fundamentals_ok}; announcements {rep.announcements}; bhavcopy {rep.bhav_sessions}")
+    for f in rep.failures[:20]:
+        typer.echo(f"  ! {f}")
+
+
+@app.command()
+def analyze(index: Optional[str] = None) -> None:
+    """Compute technicals, fundamentals, setups and scores for the universe."""
+    from mint.pipeline.analyze import run_analysis
+    res = run_analysis(index)
+    counts: dict[str, int] = {}
+    for r in res:
+        counts[r.get("status")] = counts.get(r.get("status"), 0) + 1
+    typer.echo(f"analysed {len(res)} instruments: {counts}")
+
+
+@app.command()
+def opportunities(all: bool = typer.Option(False, "--all", help="Include no-setup rows")) -> None:
+    """Ranked research shortlist from the latest analysis."""
+    from mint.storage import repo
+    from mint.storage.db import connect
+    with connect(read_only=True) as con:
+        rows = [a["payload"] for a in repo.latest_analyses(con)]
+    order = {"qualifying": 0, "below_threshold": 1, "no_setup": 2, "incomplete": 3}
+    rows.sort(key=lambda r: (order.get(r.get("status"), 9), -((r.get("score") or {}).get("total") or 0)))
+    typer.echo("R:R = reward/risk after estimated costs. Research filter only - not a recommendation.\n")
+    typer.echo(f"{'SYMBOL':<12}{'STATUS':<17}{'SETUP':<10}{'SCORE':>6}{'COV':>5}{'CLOSE':>10}{'ENTRY':>10}{'STOP':>10}"
+               f"{'TARGET':>10}{'R:R':>6}  NOTES")
+    for r in rows:
+        if not all and r.get("status") in ("no_setup", "incomplete"):
+            continue
+        p, sc = r.get("plan") or {}, r.get("score") or {}
+        tgt = (p.get("targets") or [{}])[0].get("price")
+        f = lambda v, w=10: f"{v:>{w}.2f}" if isinstance(v, (int, float)) else f"{'-':>{w}}"
+        notes = "; ".join(p.get("filter_failures") or [])[:60]
+        typer.echo(f"{r['symbol']:<12}{r.get('status', ''):<17}{p.get('setup', ''):<10}{f(sc.get('total'), 6)}"
+                   f"{f(sc.get('coverage'), 5)}{f((r.get('price') or {}).get('close'))}{f(p.get('entry'))}{f(p.get('stop'))}"
+                   f"{f(tgt)}{f(p.get('reward_risk_net'), 6)}  {notes}")
+
+
+@app.command()
+def company(symbol: str, as_json: bool = typer.Option(False, "--json")) -> None:
+    """Latest analysis for one company."""
+    from mint.storage import repo
+    from mint.storage.db import connect
+    with connect(read_only=True) as con:
+        rows = {a["payload"]["symbol"]: a["payload"] for a in repo.latest_analyses(con)}
+    a = rows.get(symbol.upper())
+    if a is None:
+        raise typer.BadParameter(f"{symbol} not analysed")
+    if as_json:
+        typer.echo(json.dumps(a, indent=2, default=str))
+        return
+    p, t, plan = a["price"], a["technicals"], a["plan"]
+    typer.echo(f"{a['name']} ({a['symbol']}) - {a['industry']} - as of {a['as_of']}")
+    typer.echo(f"close {p['close']:.2f}  1M {_pct(p['ret_1m_pct'])}%  3M {_pct(p['ret_3m_pct'])}%  trend {t['trend']}  "
+               f"RSI {t['rsi14'] or 0:.0f}")
+    typer.echo(f"setup {plan['setup']} [{plan['status']}] entry {plan.get('entry')} stop {plan.get('stop')} "
+               f"targets {[x['price'] for x in plan.get('targets', [])]} net R:R {plan.get('reward_risk_net')}")
+    for line in plan.get("rationale", []) + [f"filter: {x}" for x in plan.get("filter_failures", [])]:
+        typer.echo(f"  - {line}")
+    typer.echo("ratios:")
+    for k, m in a["fundamentals"]["ratios"].items():
+        v = f"{m['value']:.2f}" if m["value"] is not None else f"n/a ({m['reason']})"
+        typer.echo(f"  {k:<18} {v}  {m.get('period') or ''}")
+    sc = a["score"]
+    typer.echo(f"score {sc['total']} (coverage {sc['coverage']:.0%})")
+    for c in sc["components"]:
+        typer.echo(f"  {c['name']:<22} {c['score'] if c['score'] is not None else '-':>6}  {c['explanation']}")
+
+
+@app.command()
+def discover(event: str, source: str = "user") -> None:
+    """Event-to-stock discovery: AI maps the event to industries, graph finds exposed companies."""
+    from mint.pipeline.discover import discover as run
+    res = run(event, source=source)
+    an = res["analysis"]
+    typer.echo(f"[{an['event_type']}] {an['summary']}\nnovelty: {an['novelty_assessment']}\n")
+    for i in res["industries"]:
+        typer.echo(f"  {i['direction']:<9} {i['industry']:<38} conf {i['confidence']:.2f} {i['exposure']:<8} "
+                   f"{i['horizon']:<8} {'graph' if i['in_graph'] else 'NEW segment'} - {i['mechanism'][:90]}")
+    typer.echo("\ncandidates (hypotheses, not recommendations):")
+    for c in res["candidates"][:25]:
+        typer.echo(f"  {c['instrument_id']:<16} {c['direction']:<9} path-conf {c['path_confidence']:.2f} "
+                   f"setup {c['setup_status'] or '-':<16} score {c['score'] or '-'}  R:R {c['rr_net'] or '-'}")
+    for g in res["gaps"]:
+        typer.echo(f"  gap: {g}")
+    typer.echo(f"\nuncertainties: {an['key_uncertainties']}\nevidence needed: {an['evidence_needed']}\n"
+               f"AI: {res['ai_meta']}")
+
+
+@app.command()
+def research(symbol: str) -> None:
+    """AI thesis review grounded in computed facts (each point cites fact IDs)."""
+    from mint.pipeline.research import thesis_review
+    res = thesis_review(f"NSE:{symbol.upper()}")
+    rv = res["review"]
+    typer.echo(f"stance: {rv['stance']} (confidence {rv['confidence']:.2f})\n{rv['thesis']}\n")
+    for title, pts in (("supporting", rv["supporting"]), ("risks", rv["risks"])):
+        typer.echo(f"{title}:")
+        for p in pts:
+            typer.echo(f"  - {p['point']} {p['fact_ids']}")
+    typer.echo(f"invalidation: {rv['invalidation_conditions']}\nmissing data: {rv['missing_data']}\nAI: {res['ai_meta']}")
+
+
+@app.command()
+def backtest(index: Optional[str] = None, max_hold: int = 40, entry: str = "next_open", baseline_samples: int = 5,
+             seed: int = 7, start: Optional[str] = None, end: Optional[str] = None,
+             cost_free: bool = typer.Option(False, help="Diagnostic only: zero costs and slippage"),
+             no_save: bool = typer.Option(False, help="Do not persist the run")) -> None:
+    """Event-study backtest of the live setup rules vs same-date random and uptrend controls."""
+    from mint.backtest.runner import run_backtest
+    res = run_backtest(index, max_hold, entry, baseline_samples, seed, start, end, echo=None,
+                       persist=not no_save, cost_free=cost_free)
+    s = res["summary"]
+    typer.echo(f"run {res['run_id']}  entry={entry} max_hold={max_hold} cost_free={cost_free}  data {res['fingerprint']}")
+    typer.echo(f"splits {s['split_bounds']}\nNIFTY 50 % {s['benchmark']}\n")
+    f = lambda x, p=2: "   -" if x is None or x != x else f"{x:+.{p}f}"
+    typer.echo(f"{'SETUP':9}{'STREAM':11}{'SPLIT':11}{'N':>5}{'WIN%':>6}{'E[R]':>7}{'95% CI':>17}{'PF':>6}"
+               f"{'RAND':>7}{'UPTR':>7}  EDGE vs UPTREND [95% CI]")
+    for r in s["rows"]:
+        sg, u = r["signal"], r["uptrend_same_date"]
+        if not sg.get("n"):
+            continue
+        e = r["edge_vs_uptrend_same_date"]
+        typer.echo(f"{r['setup']:9}{r['stream']:11}{r['split']:11}{sg['n']:>5}{sg['win_rate'] * 100:>6.1f}"
+                   f"{f(sg['expectancy_r']):>7}  [{f(sg['expectancy_ci95'][0])},{f(sg['expectancy_ci95'][1])}]"
+                   f"{f(sg.get('profit_factor')):>6}{f(r['random_same_date'].get('expectancy_r')):>7}"
+                   f"{f(u.get('expectancy_r')):>7}  {f(e[0])} [{f(e[1])},{f(e[2])}]")
+    typer.echo("\nCaveats:\n" + "\n".join(f"  - {c}" for c in s["caveats"]))
+
+
+@app.command()
+def health() -> None:
+    """Data freshness, last runs, and open data-quality issues."""
+    from mint.web.queries import health_summary
+    h = health_summary()
+    typer.echo(json.dumps(h, indent=2, default=str))
+
+
+@app.command()
+def serve(host: str = "127.0.0.1", port: int = 8765) -> None:
+    """Run the local web terminal."""
+    import uvicorn
+    uvicorn.run("mint.web.app:app", host=host, port=port, reload=False)
+
+
+if __name__ == "__main__":
+    app()

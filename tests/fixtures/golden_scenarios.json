@@ -1,0 +1,51 @@
+{
+  "CASHBURN": {
+    "status": "qualifying",
+    "setup": "breakout",
+    "rr_net": 4.06,
+    "score": 75.0,
+    "coverage": 0.93
+  },
+  "CHARTONLY": {
+    "status": "qualifying",
+    "setup": "breakout",
+    "rr_net": 4.06,
+    "score": 72.2,
+    "coverage": 0.86
+  },
+  "EARNSTAR": {
+    "status": "qualifying",
+    "setup": "breakout",
+    "rr_net": 4.06,
+    "score": 79.3,
+    "coverage": 1.0
+  },
+  "FAIR": {
+    "status": "qualifying",
+    "setup": "pullback",
+    "rr_net": 2.64,
+    "score": 77.2,
+    "coverage": 0.93
+  },
+  "GOODCO": {
+    "status": "no_setup",
+    "setup": "none",
+    "rr_net": null,
+    "score": 35.0,
+    "coverage": 1.0
+  },
+  "NODATA": {
+    "status": "incomplete",
+    "setup": "none",
+    "rr_net": null,
+    "score": null,
+    "coverage": 0.07
+  },
+  "PRICEY": {
+    "status": "qualifying",
+    "setup": "pullback",
+    "rr_net": 2.64,
+    "score": 69.5,
+    "coverage": 0.93
+  }
+}
