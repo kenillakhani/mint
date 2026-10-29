@@ -37,6 +37,16 @@ def ingest(index: Optional[str] = typer.Option(None, help="Index universe, defau
         typer.echo(f"  ! {f}")
 
 
+@app.command("ingest-earnings")
+def ingest_earnings(index: Optional[str] = None, limit: int = 60) -> None:
+    """Fetch long earnings-date history (EPS estimate, actual, surprise) for the universe."""
+    from mint.pipeline.ingest import run_earnings_ingest
+    rows, failures = run_earnings_ingest(index, limit, echo=None)
+    typer.echo(f"earnings rows upserted: {rows}; failures: {len(failures)}")
+    for f in failures[:20]:
+        typer.echo(f"  ! {f}")
+
+
 @app.command()
 def analyze(index: Optional[str] = None) -> None:
     """Compute technicals, fundamentals, setups and scores for the universe."""
@@ -162,6 +172,26 @@ def backtest(index: Optional[str] = None, max_hold: int = 40, entry: str = "next
                    f"{f(sg.get('profit_factor')):>6}{f(r['random_same_date'].get('expectancy_r')):>7}"
                    f"{f(u.get('expectancy_r')):>7}  {f(e[0])} [{f(e[1])},{f(e[2])}]")
     typer.echo("\nCaveats:\n" + "\n".join(f"  - {c}" for c in s["caveats"]))
+
+
+@app.command()
+def hypotheses(index: Optional[str] = None, no_save: bool = False) -> None:
+    """Run the pre-registered hypothesis registry (docs/hypotheses.md): choose on train, report validation/test."""
+    from mint.backtest.hypothesis_runner import run_hypotheses
+    run = run_hypotheses(index, echo=typer.echo, persist=not no_save)
+    typer.echo(f"\nrun {run['run_id']}  registry commit {run['registry_commit']}  splits {run['bounds']}  panel {run['panel']}")
+    f = lambda x, p=2: "   -" if x is None or x != x else f"{x:+.{p}f}"
+    for name, h in run["results"].items():
+        ch = next(c for c in h["configs"] if c["config"] == h["chosen"])
+        typer.echo(f"\n{name}: chosen {h['chosen']} -> {h['verdict'].upper()}")
+        for s in ("train", "validation", "test"):
+            st = ch["splits"].get(s, {})
+            ci = st.get("ci95_pct") or [None, None]
+            typer.echo(f"  {s:<11} n={st.get('n', 0):>5}  excess {f(st.get('mean_excess_pct'))}%  "
+                       f"[{f(ci[0])}, {f(ci[1])}]  t={f(st.get('t_stat'))}  hit {f((st.get('hit_rate') or 0) * 100, 0)}%")
+        q = ch["splits"].get("all", {}).get("quintile_excess_pct") or h.get("surprise_quintiles_pct")
+        if q:
+            typer.echo("  quintiles (all splits, excess %): " + "  ".join(f"{k} {v:+.2f}" for k, v in q.items()))
 
 
 @app.command()

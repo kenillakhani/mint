@@ -48,6 +48,12 @@ risk:
     gst_pct_on_fees: 18.0       # on brokerage + exchange + SEBI charges
     dp_charge_per_sell_inr: 15.93
 
+backtest:
+  # Fixed chronological splits for hypothesis research (docs/hypotheses.md). Tune on train only.
+  splits:
+    train_end: "2023-03-31"
+    validation_end: "2024-12-31"
+
 scoring:
   # Weights are relative; missing components are excluded and re-normalised, and coverage is reported.
   min_coverage: 0.5             # below this share of weight with data, the total score is withheld

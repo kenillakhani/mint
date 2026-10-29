@@ -53,6 +53,13 @@ class YahooProvider:
                             Provenance(source="yahoo", source_ref=sym, retrieved_at=datetime.now(timezone.utc),
                                        notes="close is split-adjusted; adj_close is split+dividend adjusted"))
 
+    def earnings_history(self, instrument: Instrument, limit: int = 60) -> tuple[pd.DataFrame, Provenance]:
+        """Earnings dates with consensus EPS estimate, reported EPS and surprise (about 15-20 years for large caps).
+        The estimate is Yahoo's final pre-announcement consensus; revisions history is not available."""
+        t, sym = self._ticker(instrument)
+        return (normalize.yahoo_earnings(t.get_earnings_dates(limit=limit)),
+                Provenance(source="yahoo", source_ref=f"{sym} earnings_dates", retrieved_at=datetime.now(timezone.utc)))
+
     def fundamentals(self, instrument: Instrument) -> FundamentalsBundle:
         t, sym = self._ticker(instrument)
         warn: list[str] = []
@@ -67,7 +74,7 @@ class YahooProvider:
         fin = pd.concat([p for p in parts if not p.empty], ignore_index=True) if any(not p.empty for p in parts) \
             else pd.DataFrame(columns=normalize.FINANCIAL_COLUMNS)
         try:
-            earnings = normalize.yahoo_earnings(t.get_earnings_dates(limit=12))
+            earnings = normalize.yahoo_earnings(t.get_earnings_dates(limit=60))
         except Exception as e:
             earnings = normalize.yahoo_earnings(None)
             warn.append(f"earnings_dates: {type(e).__name__}: {e}")

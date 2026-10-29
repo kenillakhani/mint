@@ -181,3 +181,23 @@ def _bhavcopy_crosscheck(nse: NseProvider, instruments: list[Instrument], run_id
             rep.reconciled += 1 if n else 0
             repo.record_issues(con, run_id, iid, issues)
     _log(echo, f"bhavcopy cross-check: sessions {rep.bhav_sessions}, {rep.reconciled} instruments compared")
+
+
+def run_earnings_ingest(index_name: str | None = None, limit: int = 60,
+                        echo: Callable[[str], None] | None = print) -> tuple[int, list[str]]:
+    """Light job: earnings dates + EPS consensus/actuals only (feeds event studies such as post-earnings drift)."""
+    cfg = load_config()
+    index_name = index_name or cfg["universe"]["index"]
+    yahoo = YahooProvider(pause=cfg["ingest"]["request_pause_seconds"])
+    with connect(read_only=True) as con:
+        insts = repo.instruments(con, index_name)
+    rows, failures = 0, []
+    for n, inst in enumerate(insts, 1):
+        try:
+            e, prov = yahoo.earnings_history(inst, limit)
+            with connect() as con:
+                rows += repo.upsert_earnings(con, inst.instrument_id, e, prov)
+        except Exception as ex:
+            failures.append(f"{inst.symbol}: {type(ex).__name__}: {str(ex)[:120]}")
+        _log(echo, f"[{n}/{len(insts)}] {inst.symbol}")
+    return rows, failures

@@ -241,3 +241,12 @@ CREATE TABLE IF NOT EXISTS backtest_trades (
     discontinuity   BOOLEAN,
     PRIMARY KEY (run_id, trade_id)
 );
+
+-- Pre-registered hypothesis tests (docs/hypotheses.md): one row per run, full results in payload.
+CREATE TABLE IF NOT EXISTS hypothesis_runs (
+    run_id           VARCHAR PRIMARY KEY,
+    created_at       TIMESTAMPTZ NOT NULL,
+    code_version     VARCHAR,
+    registry_commit  VARCHAR,
+    payload          JSON NOT NULL
+);
