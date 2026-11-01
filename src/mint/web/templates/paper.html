@@ -22,7 +22,7 @@
 const res = {{ res|tojson }};
 if (res.started) {
   const chart = LightweightCharts.createChart(document.getElementById('paper_nav'), { autoSize: true,
-    layout: { background: { color: '#12161b' }, textColor: '#7d8894' }, grid: { vertLines: { color: '#1a1f25' }, horzLines: { color: '#1a1f25' } } });
+    layout: { background: { color: '#ffffff' }, textColor: 'rgba(0,0,0,.6)', fontFamily: 'Bricolage Grotesque' }, grid: { vertLines: { color: '#f2f2f4' }, horzLines: { color: '#f2f2f4' } } });
   [['P1_MOM10', '#f5a623'], ['P2_GROW20', '#3fb950'], ['P3_COMBO10', '#b58cff'], ['EW', '#7d8894']].forEach(([k, c]) =>
     res.portfolios[k] && res.portfolios[k].nav.length && chart.addLineSeries({ color: c, lineWidth: 2, priceLineVisible: false }).setData(res.portfolios[k].nav));
   chart.timeScale().fitContent();

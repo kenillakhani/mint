@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.8.0: iteration 8, the terminal (2026-11-01)
+
+### Added
+- **New terminal UI** (`web-ui/`, React + Vite + TypeScript, built into `src/mint/web/dist`), designed after the
+  Kailasio DESIGN.md:
+  - **Markets:** live index strip, sector/stock treemap (1D/1W/1M/3M, NIFTY 500 or all NSE), breadth, movers tabs,
+    live wire.
+  - **Screener:** all ~2,350 NSE equities, a query language (`pe < 25 and roe > 15 and mcap > 20000cr`), presets,
+    range filters, industry/trend filters, multi-column sort, column picker, CSV export, URL-shareable state.
+  - **Company:** chart (1M–Max, SMAs), stat strip, key stats, ecosystem map and grouped connections, quarterly
+    results, ratios, revenue mix, news, technicals and setup, AI research brief.
+  - **Graph canvas:** ecosystem layout (suppliers / customers / competitors / partners around the focus), business
+    units folded or expanded, 2-hop network layout, relation/sign/confidence filters, "what if it booms / gets hit"
+    impact simulation, node and edge detail sheets, PNG export.
+  - **News:** live filings and headlines over server-sent events, filters (type, source, category, importance,
+    industry, watchlist), search, j/k navigation, infinite scroll, and a "ripple" panel listing the tagged
+    companies' graph neighbours.
+  - Watchlist, ⌘K command palette (symbols, names, brands such as "jio"), ticker tape.
+- **Company ecosystem graph** (`mint graph-build`, ADR 0009): AI task `company_graph` v2, entity resolution to NSE
+  ids, canonical edges with merged evidence and corroboration, `graph/query.py` (neighbourhood, impact, search).
+- **Live data layer** (`mint live`, `mint ingest-master`, ADR 0010): `securities` master (2,620 NSE names), NSE filings
+  every 30 s, 14 verified RSS feeds tagged to companies, live quotes for NIFTY Total Market (751), 139 indices.
+- `web/api.py` JSON API and `web/universe.py` full-market read model (split/bonus adjusted bhavcopy statistics).
+- ADR 0011 (terminal UI). Tests: 116 new (339 offline).
+
+### Changed
+- Research pages moved to `/lab/*` and restyled; old paths redirect. Overview, Opportunities, Discover and the
+  Jinja company/news/graph pages were removed (replaced by the terminal).
+- `graph.query.impact` keeps the shallowest signed path per node (first-order effects dominate).
+- `ai.service.run_task` can run without holding a DuckDB connection during the AI call.
+
+### Fixed
+- **Mis-scaled XBRL share counts** inflated market cap and P/E by 1e5 (SWANCORP: one bad filing; FIVESTAR: the whole
+  history bad, latest right). Share counts are now checked against net income / EPS from the same filing.
+
 ## 0.6.0: iteration 6 (2026-11-01)
 
 ### Added

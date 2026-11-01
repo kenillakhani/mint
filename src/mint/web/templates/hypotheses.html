@@ -29,7 +29,7 @@
       <thead><tr><th>Config</th><th class="n">Train n</th><th class="n">Excess</th><th>95% CI</th><th class="n">t</th>
         <th class="n">Val n</th><th class="n">Excess</th><th>95% CI</th><th class="n">t</th>
         <th class="n">Test n</th><th class="n">Excess</th><th>95% CI</th><th class="n">t</th></tr></thead>
-      {% for c in h.configs %}<tr{% if c.config == h.chosen %} style="background:#1d232b"{% endif %}>
+      {% for c in h.configs %}<tr{% if c.config == h.chosen %} style="background:#eef0f4"{% endif %}>
         <td class="mono">{{ c.config }}{% if c.config == h.chosen %} ◂{% endif %}</td>
         {{ cell(c.splits.get('train')) }}
         <td colspan="8" style="padding:0">{% if c.config == h.chosen %}<table style="width:100%"><tr>{{ cell(c.splits.get('validation')) }}{{ cell(c.splits.get('test')) }}</tr></table>
@@ -61,8 +61,8 @@ const curves = {{ curves|tojson }};
 const bounds = {{ (runs[0].bounds if runs else {})|tojson }};
 Object.entries(curves).forEach(([name, data]) => {
   const el = document.getElementById('c_' + name); if (!el) return;
-  const chart = LightweightCharts.createChart(el, { autoSize: true, layout: { background: { color: '#12161b' }, textColor: '#7d8894' },
-    grid: { vertLines: { color: '#1a1f25' }, horzLines: { color: '#1a1f25' } } });
+  const chart = LightweightCharts.createChart(el, { autoSize: true, layout: { background: { color: '#ffffff' }, textColor: 'rgba(0,0,0,.6)', fontFamily: 'Bricolage Grotesque' },
+    grid: { vertLines: { color: '#f2f2f4' }, horzLines: { color: '#f2f2f4' } } });
   const s = chart.addLineSeries({ color: '#f5a623', lineWidth: 2, priceLineVisible: false });
   s.setData(data);
   s.setMarkers([bounds.train_end, bounds.validation_end].map((t, i) => ({ time: t, position: 'aboveBar', color: '#58a6ff', shape: 'arrowDown', text: i ? 'test →' : 'val →' }))

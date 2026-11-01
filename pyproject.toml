@@ -1,6 +1,6 @@
 [project]
 name = "mint"
-version = "0.6.0"
+version = "0.8.0"
 description = "Market INTelligence terminal: local-first research and swing-trading decision support for Indian equities"
 requires-python = ">=3.12,<3.14"
 dependencies = [
@@ -33,7 +33,7 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.setuptools.package-data]
-mint = ["storage/*.sql", "ai/prompts/*.md", "web/templates/*.html", "web/static/*", "web/static/vendor/*"]
+mint = ["storage/*.sql", "ai/prompts/*.md", "web/templates/*.html", "web/static/*", "web/static/vendor/*", "web/dist/*", "web/dist/assets/*", "web/dist/fonts/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

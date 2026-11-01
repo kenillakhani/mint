@@ -46,8 +46,8 @@
 const run = {{ run|tojson }};
 if (run) Object.entries(run.universes).forEach(([u, res]) => {
   const el = document.getElementById('nav_' + u); if (!el) return;
-  const chart = LightweightCharts.createChart(el, { autoSize: true, layout: { background: { color: '#12161b' }, textColor: '#7d8894' },
-    grid: { vertLines: { color: '#1a1f25' }, horzLines: { color: '#1a1f25' } }, rightPriceScale: { mode: 1 } });
+  const chart = LightweightCharts.createChart(el, { autoSize: true, layout: { background: { color: '#ffffff' }, textColor: 'rgba(0,0,0,.6)', fontFamily: 'Bricolage Grotesque' },
+    grid: { vertLines: { color: '#f2f2f4' }, horzLines: { color: '#f2f2f4' } }, rightPriceScale: { mode: 1 } });
   [['P1_MOM10', '#f5a623', 2], ['P2_GROW20', '#3fb950', 2], ['P3_COMBO10', '#b58cff', 2], ['EW', '#7d8894', 1], ['NIFTY50', '#58a6ff', 1]]
     .forEach(([k, col, w]) => res[k] && chart.addLineSeries({ color: col, lineWidth: w, priceLineVisible: false }).setData(res[k].nav));
   chart.timeScale().fitContent();

@@ -61,5 +61,5 @@ def test_nav_from_recorded_schedule(db):
     assert res["start"] == str(dates[100].date())
     from fastapi.testclient import TestClient
     from mint.web.app import app
-    page = TestClient(app).get("/paper")
+    page = TestClient(app).get("/lab/paper")
     assert page.status_code == 200 and "Hypothetical" in page.text

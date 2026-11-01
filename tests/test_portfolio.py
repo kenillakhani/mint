@@ -123,5 +123,5 @@ def test_runner_and_page_on_seeded_db(db):
     assert set(run["universes"]) == {"ex100", "N500"}
     ex = run["universes"]["ex100"]
     assert ex["P1_MOM10"]["metrics"]["all"]["years"] > 0 and ex["decision"]["combo"] in ("show", "hide")
-    page = TestClient(app).get("/portfolio")
+    page = TestClient(app).get("/lab/portfolio")
     assert page.status_code == 200 and "P3_COMBO10" in page.text and "Simulated history" in page.text

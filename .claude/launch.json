@@ -6,6 +6,12 @@
       "runtimeExecutable": "/Users/kenillakhani/mystuff/trading/.venv/bin/mint",
       "runtimeArgs": ["serve", "--port", "8765"],
       "port": 8765
+    },
+    {
+      "name": "mint-terminal",
+      "runtimeExecutable": "/Users/kenillakhani/mystuff/trading/.venv/bin/mint",
+      "runtimeArgs": ["serve", "--port", "8766"],
+      "port": 8766
     }
   ]
 }

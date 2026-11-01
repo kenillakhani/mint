@@ -5,13 +5,17 @@ Decision support only: **no order execution** unless the user explicitly authori
 
 ## Start of every session
 1. Read `docs/roadmap.md` (current milestone, next steps) and the latest `CHANGELOG.md` entry.
-2. `.venv/bin/pytest -q` must pass before and after your change (offline; `-m live` hits NSE/Yahoo/Claude and renders
-   every page on the real DB: run it after any UI change, fixture DBs miss real-data shapes).
+2. `.venv/bin/pytest -q` must pass before and after your change (offline; `-m live` hits NSE/Yahoo/Claude and hits
+   every API endpoint on the real DB: run it after any UI change, fixture DBs miss real-data shapes). After UI
+   changes also `cd web-ui && npx tsc -b` and look at the page in a browser.
 3. Check data state: `.venv/bin/mint health` (or the `/health` page).
 
 ## Commands
 - Env: Python 3.12 venv at `.venv` (`python3.12 -m venv .venv && .venv/bin/pip install -e ".[dev]"`).
-- `mint ingest` → `mint analyze` → `mint serve` (http://127.0.0.1:8765). `mint opportunities`, `mint company SYM`,
+- `mint ingest` → `mint analyze` → `mint serve` (http://127.0.0.1:8765; React terminal + live hub, research pages at
+  `/lab`). UI source in `web-ui/`: after UI changes `cd web-ui && npm run build` (bundle in `src/mint/web/dist` is
+  committed). `mint ingest-master` (all NSE names) · `mint live [--once]` · `mint graph-build --index "NIFTY 100"`
+  (AI ecosystems, ~$0.06/company). `mint opportunities`, `mint company SYM`,
   `mint discover "<event text>"`, `mint research SYM` (the last two call `claude -p`, ~15 s, ~$0.03).
 - `mint backtest [--entry signal_close] [--max-hold N] [--cost-free] [--no-save]` → `/backtests` (≈20 s).
 - `mint ingest-earnings` (≈20y EPS history) · `mint ingest-results` (NSE results XBRL, point-in-time; ~1 h first run,

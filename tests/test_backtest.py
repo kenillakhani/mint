@@ -246,13 +246,13 @@ def test_backtest_pages_render(seeded):
     from mint.web.app import app
     res = run_backtest(index="T", max_hold=10, baseline_samples=2, echo=None)
     c = TestClient(app)
-    assert c.get("/backtests").status_code == 200
-    page = c.get(f"/backtests/{res['run_id']}")
+    assert c.get("/lab/backtests").status_code == 200
+    page = c.get(f"/lab/backtests/{res['run_id']}")
     assert page.status_code == 200 and "Survivorship" in page.text
     tr = res["trades"]
     done = tr[(tr["variant"] == "signal") & tr["exit_reason"].isin(engine.CLOSED)]
     assert not done.empty, "fixture universe should yield at least one closed trade"
     setup, stream = done.iloc[0]["setup"], done.iloc[0]["stream"]
-    eq = c.get(f"/api/backtests/{res['run_id']}/equity", params={"setup": setup, "stream": stream})
+    eq = c.get(f"/lab/api/backtests/{res['run_id']}/equity", params={"setup": setup, "stream": stream})
     assert eq.status_code == 200 and eq.json()["signal"]
-    assert c.get("/backtests/nope").status_code == 404
+    assert c.get("/lab/backtests/nope").status_code == 404

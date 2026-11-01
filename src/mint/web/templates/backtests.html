@@ -5,7 +5,7 @@
 <table>
   <thead><tr><th>Run</th><th>Created</th><th>Universe</th><th>Entry</th><th class="n">Max hold</th><th class="n">Samples</th><th>Costs</th><th>Data</th><th>Version</th></tr></thead>
   {% for r in runs %}{% set p = r.params %}<tr>
-    <td><a href="/backtests/{{ r.run_id }}">{{ r.run_id }}</a></td><td class="mono muted">{{ r.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+    <td><a href="/lab/backtests/{{ r.run_id }}">{{ r.run_id }}</a></td><td class="mono muted">{{ r.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
     <td>{{ p.index }}</td><td>{{ p.entry }}</td><td class="n">{{ p.max_hold }}</td><td class="n">{{ p.baseline_samples }}</td>
     <td>{% if p.risk_cfg.slippage_bps == 0 %}<span class="tag speculative">cost-free diagnostic</span>{% else %}{{ p.risk_cfg.slippage_bps }} bps + charges{% endif %}</td>
     <td class="mono muted">{{ r.fingerprint.bars }} bars · {{ r.fingerprint.first_date }}→{{ r.fingerprint.last_date }} · {{ r.fingerprint.sha256 }}</td>

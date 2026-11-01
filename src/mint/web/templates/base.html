@@ -3,41 +3,26 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}MINT{% endblock %} · MINT</title>
+  <title>{% block title %}Lab{% endblock %} · MINT</title>
   <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
 <header class="top">
-  <span class="brand">MINT</span>
+  <a class="brand" href="/"><span class="dot"></span>mint <small>lab</small></a>
   {% set p = request.url.path %}
   <nav>
-    <a href="/" class="{{ 'on' if p == '/' }}">Overview</a>
-    <a href="/screen" class="{{ 'on' if p.startswith('/screen') }}">Screen</a>
-    <a href="/opportunities" class="{{ 'on' if p.startswith('/opp') }}">Opportunities</a>
-    <a href="/news" class="{{ 'on' if p.startswith('/news') }}">Filings</a>
-    <a href="/discover" class="{{ 'on' if p.startswith('/disc') }}">Discover</a>
-    <a href="/graph" class="{{ 'on' if p.startswith('/graph') }}">Graph</a>
-    <a href="/backtests" class="{{ 'on' if p.startswith('/backtest') }}">Backtests</a>
-    <a href="/hypotheses" class="{{ 'on' if p.startswith('/hypo') }}">Hypotheses</a>
-    <a href="/portfolio" class="{{ 'on' if p.startswith('/portf') }}">Portfolio</a>
-    <a href="/paper" class="{{ 'on' if p.startswith('/paper') }}">Paper</a>
-    <a href="/health" class="{{ 'on' if p.startswith('/health') }}">Data</a>
+    <a href="/lab/screen" class="{{ 'on' if p.startswith('/lab/screen') }}">Screen</a>
+    <a href="/lab/backtests" class="{{ 'on' if p.startswith('/lab/backtest') }}">Backtests</a>
+    <a href="/lab/hypotheses" class="{{ 'on' if p.startswith('/lab/hypo') }}">Hypotheses</a>
+    <a href="/lab/portfolio" class="{{ 'on' if p.startswith('/lab/portf') }}">Portfolio</a>
+    <a href="/lab/paper" class="{{ 'on' if p.startswith('/lab/paper') }}">Paper</a>
+    <a href="/lab/health" class="{{ 'on' if p.startswith('/lab/health') }}">Data</a>
   </nav>
-  <form class="cmd" action="/go" method="get">
-    <input id="cmd" name="q" placeholder="SYMBOL ⏎  ·  SCR · OPP · NEWS · GRAPH · DISC · BT · HY · PF · HEALTH   ( / to focus )" autocomplete="off">
-  </form>
+  <a class="back" href="/">← Terminal</a>
 </header>
 <main>
-{% set ss = score_status() %}{% if not ss.validated_weighting %}<div class="disclaimer" style="border-left-color:var(--dn)">
-  Score = <b>unvalidated ranking</b>: no component has survived out-of-sample testing at full weight (see <a href="/hypotheses">Hypotheses</a>).
-  Use it to sort research, not as evidence.</div>{% endif %}
 {% block body %}{% endblock %}</main>
 <script>
-document.addEventListener('keydown', e => {
-  if (e.key === '/' && !['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) {
-    e.preventDefault(); document.getElementById('cmd').focus();
-  }
-});
 // Click-to-sort for any table.sortable (numeric-aware, uses data-v when present).
 document.querySelectorAll('table.sortable th').forEach((th, i) => th.addEventListener('click', () => {
   const tb = th.closest('table').tBodies[0], rows = [...tb.rows], dir = th.dataset.dir === 'asc' ? -1 : 1;

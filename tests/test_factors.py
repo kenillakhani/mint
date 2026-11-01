@@ -133,7 +133,7 @@ def test_hypotheses_page_renders(db):
     from mint.web.app import app
     from datetime import datetime, timezone
     c = TestClient(app)
-    assert c.get("/hypotheses").status_code == 200  # empty state
+    assert c.get("/lab/hypotheses").status_code == 200  # empty state
     prov = Provenance(source="yahoo", retrieved_at=datetime.now(timezone.utc))
     bars = universe(n_inst=35, n_days=600)
     insts = [Instrument(instrument_id=k, exchange="NSE", symbol=k[4:], name=k) for k in bars]
@@ -144,7 +144,7 @@ def test_hypotheses_page_renders(db):
             repo.upsert_bars(con, k, b, "split_adjusted", prov)
     run = run_hypotheses(echo=None)
     assert set(run["results"]) == set(factors.registry())
-    page = c.get("/hypotheses")
+    page = c.get("/lab/hypotheses")
     assert page.status_code == 200 and "Pre-registered protocol" in page.text and run["run_id"] in page.text
 
 

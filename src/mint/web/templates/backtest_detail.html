@@ -5,7 +5,7 @@
 {% macro edge(e) %}{% if e and e[0] is not none %}<span class="{{ 'up' if e[1] > 0 else 'dn' if e[2] < 0 else '' }}">{{ r(e[0]) }}</span> <span class="muted">[{{ r(e[1]) }}, {{ r(e[2]) }}]</span>{% else %}–{% endif %}{% endmacro %}
 {% block body %}
 {% set s = run.summary %}{% set p = run.params %}
-<p><a href="/backtests">← runs</a> · <span class="mono">{{ run.run_id }}</span> · entry {{ p.entry }} · max hold {{ p.max_hold }} bars ·
+<p><a href="/lab/backtests">← runs</a> · <span class="mono">{{ run.run_id }}</span> · entry {{ p.entry }} · max hold {{ p.max_hold }} bars ·
   {{ p.baseline_samples }} controls/signal · seed {{ p.seed }} · data {{ run.fingerprint.bars }} bars {{ run.fingerprint.first_date }}→{{ run.fingerprint.last_date }}
   ({{ s.instruments_used }} instruments) · v{{ run.code_version }}</p>
 <div class="disclaimer">{% for c in s.caveats %}<div>• {{ c }}</div>{% endfor %}</div>
@@ -16,7 +16,7 @@
   <thead><tr><th>Setup</th><th>Stream</th><th>Split</th><th class="n">N</th><th class="n">Win %</th><th class="n">Breakeven %</th><th class="n">E[R]</th><th>95% CI</th>
     <th class="n">PF</th><th class="n">Target / stop / time %</th><th class="n">Hold</th><th class="n">Max DD (R)</th><th class="n">Random E[R]</th><th class="n">Uptrend E[R]</th>
     <th>Edge vs random</th><th>Edge vs uptrend</th><th class="n">NIFTY %</th></tr></thead>
-  {% for row in s.rows %}{% set g = row.signal %}{% if g.n %}<tr{% if row.split == 'all' %} style="background:#161b21"{% endif %}>
+  {% for row in s.rows %}{% set g = row.signal %}{% if g.n %}<tr{% if row.split == 'all' %} style="background:#f7f7f9"{% endif %}>
     <td>{{ row.setup }}</td><td>{{ row.stream }}</td><td>{{ row.split }}</td><td class="n">{{ g.n }}</td>
     <td class="n">{{ '%.1f'|format(g.win_rate*100) }}</td><td class="n muted">{{ '%.1f'|format(g.breakeven_win_rate_at_avg_rr*100) if g.breakeven_win_rate_at_avg_rr else '–' }}</td>
     <td class="n {{ g.expectancy_r|cls }}"><b>{{ r(g.expectancy_r) }}</b></td><td>{{ ci(g.expectancy_ci95) }}</td>
@@ -49,9 +49,9 @@
 <script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
 <script>
 (async () => {
-  const r = await fetch('/api/backtests/{{ run.run_id }}/equity?setup={{ setup }}&stream={{ stream }}'); const d = await r.json();
+  const r = await fetch('/lab/api/backtests/{{ run.run_id }}/equity?setup={{ setup }}&stream={{ stream }}'); const d = await r.json();
   const chart = LightweightCharts.createChart(document.getElementById('eq'), { autoSize: true,
-    layout: { background: { color: '#12161b' }, textColor: '#7d8894' }, grid: { vertLines: { color: '#1a1f25' }, horzLines: { color: '#1a1f25' } } });
+    layout: { background: { color: '#ffffff' }, textColor: 'rgba(0,0,0,.6)', fontFamily: 'Bricolage Grotesque' }, grid: { vertLines: { color: '#f2f2f4' }, horzLines: { color: '#f2f2f4' } } });
   [['signal', '#f5a623', 2], ['random_same_date', '#7d8894', 1], ['uptrend_same_date', '#58a6ff', 1]].forEach(([k, col, w]) => {
     if (d[k]) chart.addLineSeries({ color: col, lineWidth: w, priceLineVisible: false }).setData(d[k]); });
   chart.timeScale().fitContent();
