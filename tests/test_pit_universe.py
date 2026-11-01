@@ -119,3 +119,23 @@ def test_legacy_parser_two_digit_year():
     raw = (b"SYMBOL,SERIES,OPEN,HIGH,LOW,CLOSE,LAST,PREVCLOSE,TOTTRDQTY,TOTTRDVAL,TIMESTAMP,TOTALTRADES,ISIN,\n"
            b"ABC,EQ,1,1,1,1,1,1,1,1,13-Jul-20,1,X,\n")
     assert str(mh.parse_legacy_bhavcopy(raw)["date"].iloc[0]) == "2020-07-13"
+
+
+def test_register_pit_universe_keeps_existing_names(db, monkeypatch):
+    from datetime import datetime, timezone
+    from mint.backtest import pit_runner
+    from mint.core.models import Instrument, Provenance
+    from mint.storage import repo
+    from mint.storage.db import connect
+    monkeypatch.setattr(pit_runner, "UNIVERSES", {"PIT_ex100": (2, 10), "U500": (1, 10)})
+    eod = pd.concat([eod_rows(f"S{i}", [100.0] * 200, tv=1e8 * (10 - i)) for i in range(5)])
+    with connect() as con:
+        con.register("_e", eod)
+        con.execute("INSERT INTO market_eod BY NAME SELECT * FROM _e")
+        repo.upsert_instruments(con, [Instrument(instrument_id="NSE:S1", exchange="NSE", symbol="S1", name="Real Name",
+                                                 industry="Banks")], Provenance(source="t", retrieved_at=datetime.now(timezone.utc)))
+    out = pit_runner.register_pit_universe(echo=None)
+    assert out["symbols_ever_in_PIT_ex100"] == 4 and out["new_instruments"] == 3      # S0 is rank 1 (excluded)
+    with connect(read_only=True) as con:
+        assert repo.instrument(con, "NSE:S1").name == "Real Name"
+        assert len(repo.instruments(con, pit_runner.PIT_INDEX)) == 4

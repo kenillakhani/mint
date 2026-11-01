@@ -115,3 +115,36 @@ def run_pit(echo: Callable[[str], None] | None = print, persist: bool = True) ->
 def latest_run(con) -> dict | None:
     row = con.execute("SELECT payload FROM pit_runs ORDER BY created_at DESC LIMIT 1").fetchone()
     return json.loads(row[0]) if row else None
+
+
+PIT_INDEX = "PIT_EX100_EVER"
+
+
+def register_pit_universe(echo: Callable[[str], None] | None = print) -> dict:
+    """Record every symbol that ever ranks 101-500 (point-in-time) as an instrument in pseudo-index PIT_EX100_EVER,
+    so `mint ingest-results --index PIT_EX100_EVER` can fetch its filings. Existing instruments keep their names
+    and industries; only missing ones are added (name = symbol, ISIN from the latest bhavcopy row)."""
+    from mint.core.models import DataOrigin, Instrument, Provenance
+    with connect(read_only=True) as con:
+        eod = con.execute("SELECT date, symbol, open, close, traded_value FROM market_eod").df()
+        isin = dict(con.execute("SELECT symbol, arg_max(isin, date) FROM market_eod GROUP BY 1").fetchall())
+        changes = con.execute("SELECT old_symbol, new_symbol, change_date FROM symbol_changes").df()
+        existing = {r[0] for r in con.execute("SELECT instrument_id FROM instruments").fetchall()}
+    pit = pu.build(eod, pd.DataFrame(columns=["symbol", "ex_date", "kind", "factor"]), changes, keep_rank=500)
+    lo, hi = UNIVERSES["PIT_ex100"]
+    ever = list(pit.rank.columns[((pit.rank >= lo) & (pit.rank <= hi)).any(axis=0)])
+    now = datetime.now(timezone.utc)
+    prov = Provenance(source="nse_bhavcopy_history", retrieved_at=now, origin=DataOrigin.LIVE,
+                      notes="point-in-time liquidity ranks 101-500, iteration 7")
+    new = [Instrument(instrument_id=f"NSE:{s}", exchange="NSE", symbol=s, name=s, isin=isin.get(s),
+                      provider_symbols={"yahoo": f"{s}.NS", "nse": s}) for s in ever if f"NSE:{s}" not in existing]
+    with connect() as con:
+        if new:
+            repo.upsert_instruments(con, new, prov)
+        con.execute("DELETE FROM index_membership WHERE index_name = ?", [PIT_INDEX])
+        con.executemany("INSERT INTO index_membership VALUES (?, ?, ?, ?, ?)",
+                        [(PIT_INDEX, f"NSE:{s}", prov.source, now, "live") for s in ever])
+    out = {"symbols_ever_in_PIT_ex100": len(ever), "new_instruments": len(new)}
+    if echo:
+        echo(str(out))
+    return out

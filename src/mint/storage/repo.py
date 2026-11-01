@@ -132,6 +132,7 @@ def instruments(con, index_name: str | None = None) -> list[Instrument]:
     df = con.execute(q + " ORDER BY i.symbol", params).df()
     out = []
     for r in df.to_dict("records"):
+        r = {k: (None if isinstance(v, float) and math.isnan(v) else v) for k, v in r.items()}   # SQL NULL -> None
         r["provider_symbols"] = json.loads(r["provider_symbols"]) if r.get("provider_symbols") else {}
         out.append(Instrument(**{k: r[k] for k in Instrument.model_fields if k in r}))
     return out

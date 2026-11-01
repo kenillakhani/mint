@@ -242,6 +242,13 @@ def portfolios(no_save: bool = False) -> None:
         typer.echo(f"  {u}: decision {res['decision']}")
 
 
+@app.command("pit-register")
+def pit_register() -> None:
+    """Register every symbol ever in the point-in-time ex-100 universe (for its filings ingest)."""
+    from mint.backtest.pit_runner import register_pit_universe
+    register_pit_universe(echo=typer.echo)
+
+
 @app.command("pit-test")
 def pit_test(no_save: bool = False) -> None:
     """Survivorship-safe re-test on a point-in-time universe (docs/hypotheses.md, iteration 7)."""
