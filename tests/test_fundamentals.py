@@ -109,3 +109,13 @@ def test_consistent_basis_drops_other_basis_filing_rows():
     best = fa.prefer_sources(fa.consistent_basis(fin))
     got = {r.period_end: (r.value, r.source) for r in best.itertuples()}
     assert got["2018-06-30"] == (100.0, "yahoo") and got["2019-06-30"] == (120.0, "nse_xbrl")
+
+
+def test_fundamental_momentum_is_revenue_yoy_percentile():
+    from mint.analytics import scoring
+    m = fa.growth("revenue_yoy", 125.0, 100.0, period="Q ending 2026-06-30 vs 2025-06-30")
+    score, expl, ev = scoring.fundamental_momentum(80.0, m)
+    assert score == 80.0 and ev == {"revenue_yoy_pct": pytest.approx(25.0)} and "H5r" in expl
+    undefined = fa.growth("revenue_yoy", 50.0, -10.0)
+    s2, e2, _ = scoring.fundamental_momentum(None, undefined)
+    assert s2 is None and "negative" in e2  # reason carried through, nothing invented

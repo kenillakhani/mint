@@ -45,16 +45,17 @@ def fundamental_quality(r: dict[str, Metric]) -> tuple[float | None, str, dict]:
     return s, expl, {k: _v(r.get(k)) for k in parts}
 
 
-def fundamental_momentum(m: dict[str, Metric]) -> tuple[float | None, str, dict]:
-    parts = {
-        "revenue_yoy": scale(_v(m.get("revenue_yoy")), -10, 30),
-        "net_income_yoy": scale(_v(m.get("net_income_yoy")), -20, 40),
-        "op_margin_change_bps": scale(_v(m.get("op_margin_change_bps")), -300, 300),
-    }
-    s = _mean(list(parts.values()))
-    period = next((x.period for x in m.values() if x.period), "latest quarter")
-    expl = f"{period}: revenue YoY (-10..+30%), net income YoY (-20..+40%), op-margin change (-300..+300 bps)"
-    return s, expl, {k: _v(m.get(k)) for k in parts}
+def fundamental_momentum(rev_yoy_percentile: float | None, rev_yoy: Metric | None) -> tuple[float | None, str, dict]:
+    """Revenue growth: percentile of year-on-year revenue growth (latest quarter vs the same quarter a year earlier,
+    within one reporting basis) among the universe. This is the tested form: H5r supported on the independent
+    ex-100 universe (+0.65%/month, t 2.9). Redefined from a 3-part blend by user decision on 2026-11-01."""
+    v = _v(rev_yoy)
+    if rev_yoy_percentile is None or v is None:
+        why = rev_yoy.reason if rev_yoy is not None and rev_yoy.reason else "no comparable quarter"
+        return None, f"Revenue growth unavailable ({why})", {}
+    period = rev_yoy.period or "latest quarter"
+    return (rev_yoy_percentile, f"{period}: revenue YoY {v:+.1f}%, percentile {rev_yoy_percentile:.0f} in universe "
+                                f"(tested form, H5r supported)", {"revenue_yoy_pct": v})
 
 
 def earnings_surprise(surprise_pct: float | None, days_since: int | None) -> tuple[float | None, str, dict]:

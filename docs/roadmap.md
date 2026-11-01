@@ -54,7 +54,7 @@ iteration with what was actually learned.
   - **New candidate:** post-results gap-up continuation (+3.98%, t 3.48), awaiting its own test.
 
 ## Next: iteration 6 (recommended), make the validated signals usable, then monitoring
-- **User decision:** redefine `fundamental_momentum` to revenue YoY only (the tested form)?
+- ~~Redefine `fundamental_momentum` to revenue YoY only~~: done by user decision (2026-11-01).
 - **Universe:** extend the live research universe from NIFTY 100 to NIFTY 500, where the two signals were proven.
   This needs filings-first fundamentals for 500 stocks (done) plus Yahoo market caps.
 - **Momentum and growth screen:** a ranked list of top-decile momentum and top-quintile revenue growth, with

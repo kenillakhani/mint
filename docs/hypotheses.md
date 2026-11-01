@@ -375,3 +375,9 @@ stocks, 115 values).
   tested. The rule sets only the weight. Redefining the component to the tested form is a user decision.
 
 H9a and H9b: no note added.
+
+### User decision, 2026-11-01: `fundamental_momentum` redefined to the tested form
+The user chose to redefine the score component to match what H5r tested. It is now the **percentile of
+year-on-year revenue growth** (latest quarter vs the same quarter a year earlier, within one reporting basis)
+across the universe, at weight 1.0. Previously it blended revenue YoY, net-income YoY and margin change.
+Net-income growth and margin change remain visible on company pages but no longer feed the score.

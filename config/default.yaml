@@ -66,8 +66,7 @@ scoring:
   #   iteration 5 run hy-20261101T104324-46c1f3: H1r supported on the independent ex-100 universe and its sign
   #     agrees on NIFTY 100 -> relative_strength 1.0, redefined as 126-session momentum skipping 21 sessions.
   #   iteration 5 run hy-20261101T150808-5b47e9: H5r (revenue YoY) supported on ex-100, sign agrees on NIFTY 100
-  #     -> fundamental_momentum 1.0 (the component still blends revenue YoY, NI YoY and margin change; only revenue
-  #     YoY was tested - redefining it is a user decision, not a pre-declared rule).
+  #     -> fundamental_momentum 1.0; redefined to the percentile of revenue YoY (the tested form) by user decision.
   weights:
     fundamental_quality: 0.5
     fundamental_momentum: 1.0

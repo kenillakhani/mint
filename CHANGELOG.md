@@ -20,6 +20,7 @@
 ### Changed
 - `relative_strength` → 1.0 (126-day momentum skipping 21 days); `fundamental_momentum` → 1.0. Both by
   pre-declared rules.
+- `fundamental_momentum` redefined as the revenue-YoY percentile, the tested form (user decision).
 - **Parser v5:** owners' profit validated by the owners + NCI = total identity (1,623 filings corrected).
 - **Results ingest:** one DB connection per instrument and bulk inserts.
 

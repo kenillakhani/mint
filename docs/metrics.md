@@ -63,7 +63,7 @@ Each component is mapped linearly to 0–100 and clamped. The ranges are shown i
 | Component | Basis |
 |---|---|
 | Fundamental quality | ROE, operating margin, D/E, interest cover, cash conversion |
-| Fundamental momentum | Revenue YoY, net income YoY, operating-margin change |
+| Fundamental momentum (revenue growth) | Percentile of revenue YoY (latest quarter vs the same quarter a year earlier, same basis) in the universe: the form supported in H5r |
 | Earnings surprise | Last surprise if within 100 days |
 | Relative strength (momentum) | Percentile of the 126-session return ending 21 sessions ago (`mom_126_21`), the form supported in H1r |
 | Trend | State plus distance from the 52-week high |

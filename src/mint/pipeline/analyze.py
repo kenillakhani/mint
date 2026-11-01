@@ -16,7 +16,7 @@ from mint.analytics import fundamentals as fa
 from mint.analytics import scoring, setups
 from mint.analytics.technicals import compute_indicators, trend_state
 from mint.config import load_config
-from mint.core.models import Instrument, SetupStatus
+from mint.core.models import Instrument, Metric, SetupStatus
 from mint.data import quality
 from mint.pipeline.ingest import BENCHMARK_ID
 from mint.storage import repo
@@ -116,7 +116,6 @@ def analyze_instrument(inst: Instrument, bars: pd.DataFrame, bench_close: pd.Ser
     days_since = (now - pd.Timestamp(lst["event_time"])).days if lst else None
     out["_score_parts"] = {
         "fundamental_quality": scoring.fundamental_quality(ratios),
-        "fundamental_momentum": scoring.fundamental_momentum(momentum) if momentum else (None, "No quarterly data", {}),
         "earnings_surprise": scoring.earnings_surprise(_f(lst.get("surprise_pct")) if lst else None, days_since),
         "trend": scoring.trend(state, out["price"]["pct_from_52w_high"]),
         "setup": scoring.setup(plan, cfg["risk"]["min_reward_risk"]),
@@ -143,6 +142,10 @@ def _pit_coverage(fin: pd.DataFrame) -> dict:
 
 def finalize(results: list[dict], cfg: dict) -> list[dict]:
     """Cross-sectional components (relative strength percentile, P/E vs industry peers) + composite score."""
+    # fundamental_momentum = percentile of revenue YoY (tested form, H5r; user decision 2026-11-01)
+    def _rev(r):
+        return ((r.get("fundamentals") or {}).get("momentum") or {}).get("revenue_yoy")
+    rev_pct = scoring.percentile_ranks({r["instrument_id"]: (_rev(r) or {}).get("value") for r in results})
     # relative_strength = percentile of 126-session momentum skipping the last 21 sessions (tested form, H1r)
     rs = scoring.percentile_ranks({r["instrument_id"]: (r.get("technicals") or {}).get("mom_126_21") for r in results})
     by_ind: dict[str, dict[str, float | None]] = {}
@@ -158,6 +161,8 @@ def finalize(results: list[dict], cfg: dict) -> list[dict]:
             pe_pct, label = scoring.percentile_ranks(peers).get(iid), f"{r.get('industry')} peers in universe"
         else:
             pe_pct, label = universe_pe.get(iid), "the whole universe (too few industry peers)"
+        rev = _rev(r)
+        parts["fundamental_momentum"] = scoring.fundamental_momentum(rev_pct.get(iid), Metric(**rev) if rev else None)
         parts["relative_strength"] = scoring.relative_strength(rs.get(iid), (r.get("technicals") or {}).get("mom_126_21"))
         parts["valuation"] = scoring.valuation(pe_pct if pe is not None else None, pe, label)
         comp = scoring.composite(parts, cfg["scoring"]["weights"], cfg["scoring"].get("min_coverage", 0.5))
