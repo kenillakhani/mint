@@ -196,19 +196,44 @@ def hypotheses(index: Optional[str] = None, no_save: bool = False,
     """Run a pre-registered hypothesis registry (docs/hypotheses.md): choose on train, report validation/test."""
     from mint.backtest.hypothesis_runner import run_hypotheses
     run = run_hypotheses(index, echo=typer.echo, persist=not no_save, registry=registry)
+    _print_run(run)
+
+
+def _print_run(run: dict) -> None:
     typer.echo(f"\nrun {run['run_id']}  registry commit {run['registry_commit']}  splits {run['bounds']}  panel {run['panel']}")
     f = lambda x, p=2: "   -" if x is None or x != x else f"{x:+.{p}f}"
     for name, h in run["results"].items():
-        ch = next(c for c in h["configs"] if c["config"] == h["chosen"])
+        ch = next((c for c in h["configs"] if c["config"] == h["chosen"]), None)
         typer.echo(f"\n{name}: chosen {h['chosen']} -> {h['verdict'].upper()}")
-        for s in ("train", "validation", "test"):
+        if ch is None:
+            typer.echo(f"  {h.get('note', '')}")
+            continue
+        for s in (("all",) if h.get("verdict_rule") == "confirmatory" else ()) + ("train", "validation", "test"):
             st = ch["splits"].get(s, {})
             ci = st.get("ci95_pct") or [None, None]
             typer.echo(f"  {s:<11} n={st.get('n', 0):>5}  excess {f(st.get('mean_excess_pct'))}%  "
                        f"[{f(ci[0])}, {f(ci[1])}]  t={f(st.get('t_stat'))}  hit {f((st.get('hit_rate') or 0) * 100, 0)}%")
+        if h.get("nifty100_reference"):
+            typer.echo(f"  NIFTY 100 reference: {h['nifty100_reference']}")
+        for key in ("negative_surprise_check", "opposite_side_check"):
+            if h.get(key):
+                a = h[key]["splits"].get("all", {})
+                typer.echo(f"  {key}: n={a.get('n')} excess {f(a.get('mean_excess_pct'))}% t={f(a.get('t_stat'))}")
         q = ch["splits"].get("all", {}).get("quintile_excess_pct") or h.get("surprise_quintiles_pct")
         if q:
             typer.echo("  quintiles (all splits, excess %): " + "  ".join(f"{k} {v:+.2f}" for k, v in q.items()))
+
+
+@app.command("hypotheses-show")
+def hypotheses_show(registry: str = "iteration5") -> None:
+    """Print the latest stored run of a registry."""
+    from mint.backtest.hypothesis_runner import latest_runs
+    from mint.storage.db import connect
+    with connect(read_only=True) as con:
+        run = next((r for r in latest_runs(con) if r.get("registry", "iteration3") == registry), None)
+    if run is None:
+        raise typer.BadParameter(f"no run for {registry}")
+    _print_run(run)
 
 
 @app.command()

@@ -62,12 +62,14 @@ scoring:
   # Every weight below was set by pre-registered rules (docs/hypotheses.md):
   #   iteration 3 run hy-20261029T144115-89118a: setup, trend, relative_strength -> 0.25
   #   iteration 4 run hy-20261101T094711-182e1b: fundamental_momentum (H5) -> 0.25, fundamental_quality (H7) -> 0.5,
-  #     valuation (H8) -> 0.25. No component kept a weight >= 1.0, so the UI labels the score "unvalidated ranking".
+  #     valuation (H8) -> 0.25.
+  #   iteration 5 run hy-20261101T104324-46c1f3: H1r supported on the independent ex-100 universe and its sign
+  #     agrees on NIFTY 100 -> relative_strength 1.0, redefined as 126-session momentum skipping 21 sessions.
   weights:
     fundamental_quality: 0.5
     fundamental_momentum: 0.25
     earnings_surprise: 0.5      # consensus-based; H3 not supported; left to the user's decision
-    relative_strength: 0.25
+    relative_strength: 1.0
     trend: 0.25
     setup: 0.25
     liquidity: 0.5

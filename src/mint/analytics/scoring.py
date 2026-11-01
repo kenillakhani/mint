@@ -65,11 +65,13 @@ def earnings_surprise(surprise_pct: float | None, days_since: int | None) -> tup
             {"surprise_pct": surprise_pct, "days_since": days_since})
 
 
-def relative_strength(rs_percentile: float | None, rs_126: float | None) -> tuple[float | None, str, dict]:
-    if rs_percentile is None:
-        return None, "Relative strength unavailable (need 126 bars and benchmark)", {}
-    return (rs_percentile, f"6-month excess return vs NIFTY {rs_126 * 100:+.1f}%, percentile {rs_percentile:.0f} in universe",
-            {"rs_126": rs_126})
+def relative_strength(rs_percentile: float | None, mom_126_21: float | None) -> tuple[float | None, str, dict]:
+    """Cross-sectional momentum: percentile of the 126-session return ending 21 sessions ago. Supported out of
+    sample (H1r: ex-NIFTY-100 universe, liquidity-matched, +1.54%/month, t 4.3); ranks equal relative-strength ranks."""
+    if rs_percentile is None or mom_126_21 is None:
+        return None, "Momentum unavailable (needs 147 bars)", {}
+    return (rs_percentile, f"6-month return ending 1 month ago {mom_126_21 * 100:+.1f}%, percentile {rs_percentile:.0f} "
+                           f"in universe (tested form, H1r supported)", {"mom_126_21": mom_126_21})
 
 
 def trend(state: str, pct_from_high: float | None) -> tuple[float | None, str, dict]:

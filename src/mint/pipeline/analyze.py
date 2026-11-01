@@ -69,7 +69,8 @@ def analyze_instrument(inst: Instrument, bars: pd.DataFrame, bench_close: pd.Ser
         "pct_from_52w_high": _f((last["close"] / last["high_252"] - 1) * 100) if pd.notna(last["high_252"]) else None,
     }
     out["technicals"] = {k: _f(last.get(k)) for k in ("sma20", "sma50", "sma200", "rsi14", "atr14", "macd", "signal",
-                                                       "hist", "vol_ratio", "adv20_value", "rs_63", "rs_126")}
+                                                       "hist", "vol_ratio", "adv20_value", "rs_63", "rs_126",
+                                                       "mom_126_21")}
     out["technicals"]["trend"] = state
     out["technicals"]["atr_pct"] = _f(last["atr14"] / last["close"] * 100) if pd.notna(last["atr14"]) else None
 
@@ -142,7 +143,8 @@ def _pit_coverage(fin: pd.DataFrame) -> dict:
 
 def finalize(results: list[dict], cfg: dict) -> list[dict]:
     """Cross-sectional components (relative strength percentile, P/E vs industry peers) + composite score."""
-    rs = scoring.percentile_ranks({r["instrument_id"]: (r.get("technicals") or {}).get("rs_126") for r in results})
+    # relative_strength = percentile of 126-session momentum skipping the last 21 sessions (tested form, H1r)
+    rs = scoring.percentile_ranks({r["instrument_id"]: (r.get("technicals") or {}).get("mom_126_21") for r in results})
     by_ind: dict[str, dict[str, float | None]] = {}
     for r in results:
         by_ind.setdefault(r.get("industry") or "?", {})[r["instrument_id"]] = r.get("_pe")
@@ -156,7 +158,7 @@ def finalize(results: list[dict], cfg: dict) -> list[dict]:
             pe_pct, label = scoring.percentile_ranks(peers).get(iid), f"{r.get('industry')} peers in universe"
         else:
             pe_pct, label = universe_pe.get(iid), "the whole universe (too few industry peers)"
-        parts["relative_strength"] = scoring.relative_strength(rs.get(iid), (r.get("technicals") or {}).get("rs_126"))
+        parts["relative_strength"] = scoring.relative_strength(rs.get(iid), (r.get("technicals") or {}).get("mom_126_21"))
         parts["valuation"] = scoring.valuation(pe_pct if pe is not None else None, pe, label)
         comp = scoring.composite(parts, cfg["scoring"]["weights"], cfg["scoring"].get("min_coverage", 0.5))
         r["score"] = comp.model_dump()

@@ -77,3 +77,11 @@ def test_relative_strength_and_indicator_frame():
     assert last["sma50"] > last["sma200"]
     assert ta.trend_state(last, sma200_slope=1.0) == "uptrend"
     assert ta.trend_state(pd.Series({"close": 1.0, "sma50": np.nan, "sma200": 1.0}), 1.0) == "unknown"
+
+
+def test_momentum_126_skip_21_definition():
+    closes = np.arange(1.0, 201.0)
+    ind = ta.compute_indicators(frame(closes))
+    # value at the last bar: close 21 bars ago / close 147 bars ago - 1
+    assert ind["mom_126_21"].iloc[-1] == pytest.approx(closes[-22] / closes[-148] - 1)
+    assert np.isnan(ind["mom_126_21"].iloc[146])   # needs 147 prior bars

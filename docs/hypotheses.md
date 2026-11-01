@@ -300,3 +300,34 @@ already measured: H1 full-period mean excess for `L126_S21_top10`, H5 for `rev_y
 
 ## Results (iteration 5)
 *(appended after the runs; the protocol above is not edited)*
+
+### Run `hy-20261101T104324-46c1f3` (registry `712f140`, engine `fae4b3a`), 2026-11-01: price-based tests
+**Data:** NIFTY 500 prices (499 of 501), 10 years. Ex-100 universe: 391 eligible-over-time stocks. Filing
+timestamps for 20,005 ex-100 filings. H5r and H9a are **pending data** (ex-100 XBRL backfill in progress).
+
+**H1r momentum (confirmatory, `L126_S21_top10`, liquidity-matched): SUPPORTED**
+
+| | n | Mean excess / month | 95% CI | t |
+|---|---|---|---|---|
+| Full period | 107 | **+1.54%** | [+0.74, +2.08] | **4.31** |
+| Train | 66 | +1.60% | [+0.68, +2.24] | 3.24 |
+| Validation | 21 | +1.47% | [−0.23, +3.21] | 1.79 |
+| Test | 20 | +1.44% | [−0.06, +2.41] | 2.50 |
+
+- **Quintiles** (all splits, matched excess %/month): Q1 −0.76, Q2 −0.13, Q3 −0.30, Q4 +0.07, Q5 +1.13.
+- **NIFTY 100 reference** (`hy-20261029T144115-89118a`): +0.71% (t 1.77). The **sign agrees**.
+- **Caveats:**
+  - Survivorship bias. Mid caps that fell out of the NIFTY 500 are missing. That can inflate the top quintile
+    (later collapses are absent) or the bottom quintile (the worst losers are absent), so the direction is
+    ambiguous.
+  - The 2025–26 test period is the same calendar period that was negative for NIFTY 100 momentum. On mid caps it
+    was positive.
+
+**H9b negative gap reversal: NOT SUPPORTED** (chosen `x6`; train −0.94%, t −0.48; validation −0.15%; test −0.85%)
+- Gaps continue rather than reverse. Quintiles of the gap run from −0.67% (Q1, biggest down-gaps) to +0.22% (Q5).
+- **Opposite-side check:** gap ≥ +6% gives **+3.98%/month (t 3.48, n 170)**.
+- Post-results **gap continuation** is recorded as a **new candidate**. It is not acted on until it has its own
+  pre-registered test on independent data, for example quarters disseminated after 2026-11-01.
+
+**Consequences applied** (pre-declared): `relative_strength` → **1.0**, redefined as the 126-session return
+skipping the last 21 sessions (`mom_126_21`). H9b: no note added.

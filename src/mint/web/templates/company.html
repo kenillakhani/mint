@@ -20,6 +20,7 @@
         <dt>3M</dt><dd class="{{ p.ret_3m_pct|cls }}">{{ p.ret_3m_pct|pct }}</dd><dt>6M</dt><dd class="{{ p.ret_6m_pct|cls }}">{{ p.ret_6m_pct|pct }}</dd>
         <dt>52W high</dt><dd>{{ p.high_52w|num }} <span class="muted">({{ p.pct_from_52w_high|pct }})</span></dd>
         <dt>52W low</dt><dd>{{ p.low_52w|num }}</dd>
+        <dt>Mom 6-1</dt><dd class="{{ t.mom_126_21|cls }}">{{ (t.mom_126_21*100)|pct if t.mom_126_21 is not none else '–' }}</dd>
         <dt>vs NIFTY 6M</dt><dd class="{{ t.rs_126|cls }}">{{ (t.rs_126*100)|pct if t.rs_126 is not none else '–' }} pp</dd></dl></div></div>
       <div class="panel"><h3>Technicals</h3><div class="body"><dl class="kv">
         <dt>Trend</dt><dd>{{ t.trend }}</dd><dt>SMA 20/50/200</dt><dd>{{ t.sma20|num(0) }} / {{ t.sma50|num(0) }} / {{ t.sma200|num(0) }}</dd>

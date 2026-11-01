@@ -3,35 +3,35 @@
     "status": "qualifying",
     "setup": "breakout",
     "rr_net": 4.06,
-    "score": 69.6,
-    "coverage": 0.82
+    "score": 62.2,
+    "coverage": 0.86
   },
   "CHARTONLY": {
     "status": "qualifying",
     "setup": "breakout",
     "rr_net": 4.06,
-    "score": 67.1,
-    "coverage": 0.73
+    "score": 59.7,
+    "coverage": 0.79
   },
   "EARNSTAR": {
     "status": "qualifying",
     "setup": "breakout",
     "rr_net": 4.06,
-    "score": 78.3,
+    "score": 70.1,
     "coverage": 1.0
   },
   "FAIR": {
     "status": "qualifying",
     "setup": "pullback",
     "rr_net": 2.64,
-    "score": 77.1,
-    "coverage": 0.82
+    "score": 80.4,
+    "coverage": 0.86
   },
   "GOODCO": {
     "status": "no_setup",
     "setup": "none",
     "rr_net": null,
-    "score": 47.2,
+    "score": 37.1,
     "coverage": 1.0
   },
   "NODATA": {
@@ -39,13 +39,13 @@
     "setup": "none",
     "rr_net": null,
     "score": null,
-    "coverage": 0.18
+    "coverage": 0.14
   },
   "PRICEY": {
     "status": "qualifying",
     "setup": "pullback",
     "rr_net": 2.64,
-    "score": 66.0,
-    "coverage": 0.82
+    "score": 72.0,
+    "coverage": 0.86
   }
 }

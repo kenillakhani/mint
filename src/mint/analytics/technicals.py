@@ -119,6 +119,8 @@ def compute_indicators(df: pd.DataFrame, benchmark_close: pd.Series | None = Non
     out["low_252"] = out["low"].rolling(252, min_periods=200).min()
     for n in (5, 21, 63, 126):
         out[f"ret_{n}"] = pct_return(c, n)
+    # 126-session return ending 21 sessions ago: the momentum form supported out of sample (docs/hypotheses.md, H1r)
+    out["mom_126_21"] = c.shift(21) / c.shift(147) - 1
     if benchmark_close is not None:
         out["rs_63"] = relative_strength(c, benchmark_close, 63)
         out["rs_126"] = relative_strength(c, benchmark_close, 126)
