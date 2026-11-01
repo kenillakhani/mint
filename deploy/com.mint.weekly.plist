@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Template, NOT installed automatically. Install (only if you want the daily job):
+       cp deploy/com.mint.weekly.plist ~/Library/LaunchAgents/ && launchctl load ~/Library/LaunchAgents/com.mint.weekly.plist
+     Remove:  launchctl unload ~/Library/LaunchAgents/com.mint.weekly.plist && rm ~/Library/LaunchAgents/com.mint.weekly.plist -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.mint.weekly</string>
+  <key>ProgramArguments</key><array><string>/Users/kenillakhani/mystuff/trading/scripts/weekly_update.sh</string></array>
+  <key>StartCalendarInterval</key>
+  <dict><key>Weekday</key><integer>6</integer><key>Hour</key><integer>10</integer><key>Minute</key><integer>0</integer></dict>
+  <key>StandardOutPath</key><string>/Users/kenillakhani/mystuff/trading/data/launchd_weekly.out</string>
+  <key>StandardErrorPath</key><string>/Users/kenillakhani/mystuff/trading/data/launchd_weekly.err</string>
+</dict>
+</plist>

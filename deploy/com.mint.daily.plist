@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Template, NOT installed automatically. Install (only if you want the daily job):
+       cp deploy/com.mint.daily.plist ~/Library/LaunchAgents/ && launchctl load ~/Library/LaunchAgents/com.mint.daily.plist
+     Remove:  launchctl unload ~/Library/LaunchAgents/com.mint.daily.plist && rm ~/Library/LaunchAgents/com.mint.daily.plist -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.mint.daily</string>
+  <key>ProgramArguments</key><array><string>/Users/kenillakhani/mystuff/trading/scripts/daily_update.sh</string></array>
+  <key>StartCalendarInterval</key>
+  <array>
+    <dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>19</integer><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Weekday</key><integer>2</integer><key>Hour</key><integer>19</integer><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Weekday</key><integer>3</integer><key>Hour</key><integer>19</integer><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Weekday</key><integer>4</integer><key>Hour</key><integer>19</integer><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Weekday</key><integer>5</integer><key>Hour</key><integer>19</integer><key>Minute</key><integer>30</integer></dict>
+  </array>
+  <key>StandardOutPath</key><string>/Users/kenillakhani/mystuff/trading/data/launchd_daily.out</string>
+  <key>StandardErrorPath</key><string>/Users/kenillakhani/mystuff/trading/data/launchd_daily.err</string>
+</dict>
+</plist>
