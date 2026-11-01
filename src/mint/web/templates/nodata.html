@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}{{ a.symbol }}{% endblock %}
+{% block body %}
+<div class="panel"><h3>{{ a.symbol }} · {{ a.name }} <small>{{ a.industry or '' }}</small></h3><div class="body">
+  <p>No analysis is possible yet: <b>{{ (a.data_flags or ['insufficient data'])|join('; ') }}</b>.</p>
+  <p class="muted">The provider returned no price history for this symbol (e.g. a new listing, a placeholder symbol in the index file,
+  or a ticker the price source does not cover). Nothing is shown rather than invented. Check <a href="/health">Data</a> for ingest issues.</p>
+</div></div>
+{% endblock %}

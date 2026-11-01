@@ -174,3 +174,18 @@ def test_value_chain_links_are_stored_as_speculative(db, cfg):
 def test_score_withheld_when_coverage_too_low(scenarios):
     r = scenarios["NODATA"]
     assert r["score"]["total"] is None  # a liquidity-only number would look more informed than it is
+
+
+def test_screen_membership_follows_preregistered_rules(cfg):
+    from mint.pipeline.analyze import _screen
+    rows = []
+    for i in range(20):
+        rows.append({"instrument_id": f"NSE:S{i:02d}", "status": "no_setup",
+                     "technicals": {"adv20_value": 1e9 if i != 0 else 1.0, "mom_126_21": i / 100},
+                     "fundamentals": {"momentum": {"revenue_yoy": {"value": float(20 - i)}}}})
+    _screen(rows, cfg, {}, {})
+    by = {r["instrument_id"]: r["screen"] for r in rows}
+    assert not by["NSE:S00"]["eligible"] and not by["NSE:S00"]["P2_GROW20"]       # illiquid: never selected
+    assert [k for k, v in by.items() if v["P1_MOM10"]] == ["NSE:S18", "NSE:S19"]   # top 10% of 19 eligible -> 2
+    assert sorted(k for k, v in by.items() if v["P2_GROW20"]) == ["NSE:S01", "NSE:S02", "NSE:S03", "NSE:S04"]
+    assert sum(v["P3_COMBO10"] for v in by.values()) == 2

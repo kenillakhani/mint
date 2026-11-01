@@ -134,6 +134,8 @@ def company(request: Request, symbol: str):
     a = next((r for r in _analyses() if r["symbol"] == symbol), None)
     if a is None:
         raise HTTPException(404, f"{symbol} is not in the analysed universe")
+    if not a.get("price"):
+        return _page(request, "nodata.html", a=a)
     iid = a["instrument_id"]
     with connect(read_only=True) as con:
         news = repo.announcements(con, iid, limit=60).to_dict("records")
@@ -160,7 +162,7 @@ def company(request: Request, symbol: str):
             x["share"] = x["revenue"] / tot * 100 if tot and x["revenue"] and x["revenue"] > 0 else None
         from mint.backtest.runner import latest_evidence
         evidence = latest_evidence(con, a["plan"]["setup"]) if a["plan"]["setup"] in ("breakout", "pullback") else None
-    peers = [r for r in _analyses() if r.get("industry") == a.get("industry")]
+    peers = [r for r in _analyses() if r.get("industry") == a.get("industry") and r.get("fundamentals") and r.get("price")]
     peers.sort(key=lambda r: -((r.get("fundamentals") or {}).get("market_cap") or 0))
     return _page(request, "company.html", a=a, news=news, hist=hist, issues=issues, rels=rels, ents=ents,
                  actions=actions, peers=peers, fin_src=fin_src, evidence=evidence, segments=segments)
@@ -273,6 +275,30 @@ def hypotheses_page(request: Request):
     return _page(request, "hypotheses.html", runs=runs, curves=curves)
 
 
+@app.get("/screen", response_class=HTMLResponse)
+def screen_page(request: Request):
+    """Momentum + revenue-growth screen: today's members of the pre-registered portfolios, with evidence."""
+    from mint.backtest.portfolio_runner import latest_run
+    rows = [r for r in _analyses() if r.get("screen")]
+    for r in rows:
+        r["_price_flags"] = [f for f in (r.get("data_flags") or []) if "discontinuity" in f]
+    with connect(read_only=True) as con:
+        n100 = {i.instrument_id for i in repo.instruments(con, "NIFTY 100")}
+        run = latest_run(con)
+    ex = (run or {}).get("universes", {}).get("ex100", {})
+    show_combo = (ex.get("decision") or {}).get("combo") == "show"
+    lists = {}
+    for key, sort in (("P1_MOM10", lambda r: r["screen"]["mom_rank"] or 1e9),
+                      ("P2_GROW20", lambda r: r["screen"]["rev_rank"] or 1e9),
+                      ("P3_COMBO10", lambda r: -(r["screen"]["combo_pct"] or 0))):
+        lists[key] = sorted([r for r in rows if r["screen"][key]], key=sort)
+    as_of = max((r.get("as_of") or "" for r in rows), default=None)
+    review = (pd.Timestamp(as_of) + pd.offsets.BDay(21)).date().isoformat() if as_of else None
+    eligible = sum(1 for r in rows if r["screen"]["eligible"])
+    return _page(request, "screen.html", lists=lists, n100=n100, run=run, ex=ex, show_combo=show_combo,
+                 as_of=as_of, review=review, eligible=eligible, universe=len(rows))
+
+
 @app.get("/portfolio", response_class=HTMLResponse)
 def portfolio_page(request: Request):
     from mint.backtest.portfolio_runner import latest_run
@@ -306,7 +332,7 @@ def go(q: str = ""):
     """Command bar: '<SYMBOL>' opens a company; mnemonics open pages."""
     q = q.strip().upper()
     routes = {"OPP": "/opportunities", "NEWS": "/news", "N": "/news", "GRAPH": "/graph", "G": "/graph",
-              "BT": "/backtests", "BACKTEST": "/backtests", "HY": "/hypotheses", "HYP": "/hypotheses", "PF": "/portfolio", "PORT": "/portfolio",
+              "BT": "/backtests", "BACKTEST": "/backtests", "HY": "/hypotheses", "HYP": "/hypotheses", "PF": "/portfolio", "PORT": "/portfolio", "SCR": "/screen", "SCREEN": "/screen",
               "DISC": "/discover", "HEALTH": "/health", "H": "/health", "": "/", "HOME": "/"}
     if q in routes:
         return RedirectResponse(routes[q], status_code=303)

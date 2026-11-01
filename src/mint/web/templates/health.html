@@ -7,7 +7,7 @@
     <div class="panel"><h3>Datasets by source <small>freshness = latest observation in the data, not retrieval time</small></h3><table>
       <thead><tr><th>Dataset</th><th>Source</th><th>Origin</th><th class="n">Rows</th><th class="n">Instruments</th><th>Latest observation</th><th>Retrieved</th></tr></thead>
       {% for s in h.sources %}<tr><td>{{ s.dataset }}</td><td class="mono">{{ s.source }}</td><td><span class="tag {{ s.origin }}">{{ s.origin }}</span></td>
-        <td class="n">{{ s.rows }}</td><td class="n">{{ s.instruments }}</td><td class="mono">{{ s.latest if s.latest == s.latest else '' }}</td>
+        <td class="n">{{ s.rows }}</td><td class="n">{{ s.instruments }}</td><td class="mono">{{ s.latest or '' }}</td>
         <td class="mono muted">{{ s.retrieved.strftime('%Y-%m-%d %H:%M') if s.retrieved else '' }}</td></tr>{% endfor %}</table></div>
     <div class="panel"><h3>Data-quality issues <small>latest ingest run</small></h3><table>
       <thead><tr><th>Severity</th><th>Check</th><th class="n">Count</th><th>Example</th><th>Detail</th></tr></thead>

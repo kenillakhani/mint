@@ -19,14 +19,14 @@ with a transparent score, links companies through a provenance-tracked relations
 python3.12 -m venv .venv && .venv/bin/pip install -e ".[dev]"
 .venv/bin/mint ingest          # NIFTY 100: NSE constituents, 10y Yahoo prices+fundamentals, NSE filings, bhavcopy cross-check (~6 min)
 .venv/bin/mint analyze         # technicals, fundamentals, setups, scores -> analysis_snapshots
-.venv/bin/mint serve           # http://127.0.0.1:8765  (press / for the command bar: type a symbol, OPP, NEWS, GRAPH ...)
+.venv/bin/mint serve           # http://127.0.0.1:8765  (press / for the command bar: type a symbol, SCR, OPP, NEWS, GRAPH ...)
 ```
 
 Other commands: `mint backtest` (event-study of the setup rules, ≈20 s), `mint ingest-earnings` / `mint ingest-results` + `mint hypotheses --registry iteration3|iteration4` (pre-registered tests), `mint opportunities [--all]`, `mint company KOTAKBANK [--json]`, `mint health`,
 `mint discover "<event text>" [--source URL]`, `mint research KOTAKBANK`.
 AI commands need a logged-in Claude Code CLI (`claude auth`); everything else works without it.
 
-## What works today (iterations 1–5)
+## What works today (iterations 1–6)
 
 | Capability | Status |
 |---|---|
@@ -48,7 +48,8 @@ AI commands need a logged-in Claude Code CLI (`claude auth`); everything else wo
 | Point-in-time quarterly results from NSE XBRL (both eras, both bases, exchange timestamps), segment revenue mix, filings-first fundamentals with Yahoo reconciliation | working (iteration 4) |
 | Pre-registered tests of the fundamental score components (H5–H8); evidence-driven weights; "unvalidated ranking" label | working (iteration 4) |
 | NIFTY 500 prices + results XBRL; independent-universe tests with liquidity-matched controls; momentum and revenue-growth supported | working (iteration 5) |
-| Portfolio-level simulation, NIFTY 500 live analysis, alerts/scheduling, bank metrics and balance sheet from XBRL, shareholding, news RSS, segment→industry graph edges | **not yet** — see roadmap |
+| Pre-registered portfolio simulation (momentum, growth, combined) with costs and turnover; `/screen` of today's members; live NIFTY 500 universe | working (iteration 6) |
+| Survivorship-safe universe, alerts/scheduling, forward paper tracking, bank metrics and balance sheet from XBRL, shareholding, news RSS, segment→industry graph edges | **not yet** — see roadmap |
 
 ## Documentation
 - `docs/research.md` — ecosystem survey, Bloomberg workflow analysis, component verdicts

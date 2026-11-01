@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.6.0: iteration 6 (2026-11-01)
+
+### Added
+- **Pre-registered portfolio simulation** (`backtest/portfolio.py`, `portfolio_runner.py`; registry `3bd7d10`):
+  - P1 momentum top 10%, P2 revenue growth top 20%, P3 combined top 10%
+  - next-open trades, per-side costs, equal-weight benchmark, turnover and cost drag
+  - `mint portfolios`, `/portfolio`
+- **`/screen`:** today's portfolio members with evidence, review date and data-flag warnings; the `SCR` command.
+- **Live universe NIFTY 500;** market cap from filing shares × close when Yahoo has none.
+- **No-data company page.** A live test renders every page on the real database (`pytest -m live`).
+- **Tests:** 17 new (200 offline + 4 live).
+
+### Fixed
+- Pages crashed on real-data shapes:
+  - stocks without technicals or fundamentals
+  - NULL run messages
+  - a Jinja test that doesn't exist (`search`)
+  - peers lacking fundamentals
+
+### Findings
+- **All three portfolios beat equal weight after costs on the independent universe**, with all splits positive:
+  - P3 combined: +1.31% per period, t 3.85, Sharpe 1.60
+- **Absolute returns are survivorship-inflated:** the EW universe itself compounded 24%/yr vs NIFTY 50's 10%.
+
 ## 0.5.0: iteration 5 (2026-11-01)
 
 ### Added

@@ -53,15 +53,33 @@ iteration with what was actually learned.
   - **H9a / H9b post-results reversals: not supported.** The iteration-4 reversal did not replicate.
   - **New candidate:** post-results gap-up continuation (+3.98%, t 3.48), awaiting its own test.
 
-## Next: iteration 6 (recommended), make the validated signals usable, then monitoring
-- ~~Redefine `fundamental_momentum` to revenue YoY only~~: done by user decision (2026-11-01).
-- **Universe:** extend the live research universe from NIFTY 100 to NIFTY 500, where the two signals were proven.
-  This needs filings-first fundamentals for 500 stocks (done) plus Yahoo market caps.
-- **Momentum and growth screen:** a ranked list of top-decile momentum and top-quintile revenue growth, with
-  evidence links and a monthly rebalance calendar.
-- **Portfolio-level simulation** of the two supported signals (concurrent positions, costs, turnover, drawdown)
-  before any real-money use.
-- **Pre-register gap-up continuation**, to be tested on quarters disseminated after 2026-11-01 (forward data).
+## Iteration 6: make the validated signals usable (done, 2026-11-01)
+- **Pre-registered portfolio simulation** (`3bd7d10`):
+  - next-open trades, equal weight, per-side costs on traded value, daily NAV
+  - same-engine equal-weight (EW) benchmark; turnover and cost drag
+- **Results on ex-100** (excess vs EW per 21-session period, after costs):
+  - P1 momentum: +1.09%, t 3.3
+  - P2 revenue growth: +0.70%, t 3.1
+  - P3 combined: +1.31%, t 3.8; shown per the pre-declared rule
+- **Caveat:** absolute CAGRs are inflated by survivorship (EW 24%/yr vs NIFTY 50 10%).
+- **Live research universe → NIFTY 500** (501 stocks; filings-based market caps where Yahoo has none).
+- **`/screen`:** today's members of the three portfolios, with evidence tiles, review date, data-flag warnings and
+  NIFTY 100 tags.
+- **Robustness:**
+  - pages handle sparse rows, NULLs and flags; company pages for stocks with no price data
+  - `pytest -m live` renders every page on the real DB
+
+## Next: iteration 7 (recommended), trust before use
+- **Survivorship-safe universe.** Reconstruct historical NIFTY 500 membership (NSE index reconstitution notices or
+  archived constituent files), then re-run H1r, H5r and the portfolios on point-in-time membership. This is the
+  single biggest doubt over the current numbers.
+- **Monitoring:**
+  - scheduled after-close ingest → analyse → diff of screen membership (entries/exits)
+  - local notification
+  - a rebalance log that tracks hypothetical paper positions forward from 2026-11-01. This is the genuinely
+    out-of-sample test.
+- **Forward tests on data after 2026-11-01:** pre-register the gap-up continuation candidate.
+- **Tax-aware costs** (short-term capital gains) in the portfolio simulation.
 
 ## Then: company-level exposure for discovery
 - Map company segments (from filings) to industries and themes. AI-proposed edges carry the filing as evidence

@@ -3,7 +3,7 @@
 
 universe:
   # Index whose constituents form the default research universe.
-  index: NIFTY 100
+  index: NIFTY 500   # live research universe (signals validated on NIFTY 500 ex-100, iterations 5-6)
   benchmark_symbol: "^NSEI"   # Yahoo symbol for the NIFTY 50 index (relative strength baseline)
 
 ingest:

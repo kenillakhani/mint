@@ -32,7 +32,7 @@
         <td class="n {{ p.change_1d_pct|cls }}">{{ p.change_1d_pct|pct }}</td>
         <td class="n {{ p.ret_1m_pct|cls }}">{{ p.ret_1m_pct|pct }}</td>
         <td class="n {{ p.ret_3m_pct|cls }}">{{ p.ret_3m_pct|pct }}</td>
-        <td class="n {{ t.mom_126_21|cls }}" data-v="{{ t.mom_126_21 if t.mom_126_21 is not none else '' }}">{{ (t.mom_126_21 * 100)|pct if t.mom_126_21 is not none else '–' }}</td>
+        {% set mom = t.get('mom_126_21') %}<td class="n {{ mom|cls }}" data-v="{{ mom if mom is not none else '' }}">{{ (mom * 100)|pct if mom is not none else '–' }}</td>
         <td>{{ t.trend }}</td>
         <td class="n">{{ t.rsi14|num(0) }}</td>
         <td class="n">{{ f.pe.value|num(1) if f.pe else '–' }}</td>

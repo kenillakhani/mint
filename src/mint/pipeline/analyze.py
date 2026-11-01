@@ -81,12 +81,19 @@ def analyze_instrument(inst: Instrument, bars: pd.DataFrame, bench_close: pd.Ser
         out["data_flags"].append(f"NSE filings vs Yahoo differ >2% on {len(recon['conflicts'])} of {recon['compared']} "
                                  f"quarterly values (filings used)")
     mcap = _f(snapshot.get("market_cap")) if snapshot else None
+    mcap_source = "yahoo snapshot" if mcap else None
+    if mcap is None and not fin.empty:
+        # latest filed share count x latest close (current prices carry no retroactive split adjustment)
+        sh = fin[(fin["metric"] == "shares_outstanding") & (fin["period_type"] == "Q")].sort_values("period_end")
+        if not sh.empty and pd.notna(sh["value"].iloc[-1]) and sh["value"].iloc[-1] > 0:
+            mcap = float(sh["value"].iloc[-1]) * float(last["close"])
+            mcap_source = f"filing shares ({sh['period_end'].iloc[-1]}) x close"
     is_fin = fa.is_financial_industry(inst.industry)
     ratios = fa.key_ratios(fin, mcap, is_financial=is_fin) if not fin.empty else {}
     momentum = fa.latest_quarter_momentum(fin) if not fin.empty else {}
     qt = fa.quarterly_table(fin) if not fin.empty else pd.DataFrame()
     out["fundamentals"] = {
-        "market_cap": mcap, "is_financial": is_fin,
+        "market_cap": mcap, "market_cap_source": mcap_source, "is_financial": is_fin,
         "ratios": {k: m.model_dump() for k, m in ratios.items()},
         "momentum": {k: m.model_dump() for k, m in momentum.items()},
         "quarters": qt.head(8).to_dict("records") if not qt.empty else [],
@@ -167,8 +174,41 @@ def finalize(results: list[dict], cfg: dict) -> list[dict]:
         parts["valuation"] = scoring.valuation(pe_pct if pe is not None else None, pe, label)
         comp = scoring.composite(parts, cfg["scoring"]["weights"], cfg["scoring"].get("min_coverage", 0.5))
         r["score"] = comp.model_dump()
+    _screen(results, cfg, rs, rev_pct)
     order = {"qualifying": 0, "below_threshold": 1, "no_setup": 2, "incomplete": 3}
     return sorted(results, key=lambda r: (order.get(r.get("status"), 9), -((r.get("score") or {}).get("total") or 0)))
+
+
+def _screen(results: list[dict], cfg: dict, mom_pct: dict, rev_pct: dict) -> None:
+    """Membership in the pre-registered portfolios (docs/hypotheses.md, iteration 6), applied to today's data:
+    eligible = ADV20 >= risk.min_adv_inr and complete history; P1 top 10% by mom_126_21, P2 top 20% by revenue YoY,
+    P3 top 10% by the mean of the two percentiles (both required). Percentiles are among eligible stocks."""
+    min_adv = cfg["risk"]["min_adv_inr"]
+    def val(r, key):
+        if key == "mom":
+            return (r.get("technicals") or {}).get("mom_126_21")
+        return ((((r.get("fundamentals") or {}).get("momentum") or {}).get("revenue_yoy")) or {}).get("value")
+    elig = [r for r in results if r.get("status") != "incomplete"
+            and ((r.get("technicals") or {}).get("adv20_value") or 0) >= min_adv]
+    def top(key, frac):
+        vals = sorted(((val(r, key), r["instrument_id"]) for r in elig if val(r, key) is not None), reverse=True)
+        k = max(1, int(round(len(vals) * frac))) if vals else 0
+        return {iid for _, iid in vals[:k]}, {iid: (n + 1) for n, (_, iid) in enumerate(vals)}, len(vals)
+    p1, mom_rank, n_mom = top("mom", 0.10)
+    p2, rev_rank, n_rev = top("rev", 0.20)
+    both = [r for r in elig if val(r, "mom") is not None and val(r, "rev") is not None]
+    mp = scoring.percentile_ranks({r["instrument_id"]: val(r, "mom") for r in both})
+    rp = scoring.percentile_ranks({r["instrument_id"]: val(r, "rev") for r in both})
+    combo = sorted((((mp[r["instrument_id"]] + rp[r["instrument_id"]]) / 2, r["instrument_id"]) for r in both
+                    if mp.get(r["instrument_id"]) is not None and rp.get(r["instrument_id"]) is not None), reverse=True)
+    p3 = {iid for _, iid in combo[:max(1, int(round(len(combo) * 0.10)))]} if combo else set()
+    combo_score = {iid: s for s, iid in combo}
+    eligible_ids = {r["instrument_id"] for r in elig}
+    for r in results:
+        iid = r["instrument_id"]
+        r["screen"] = {"eligible": iid in eligible_ids, "mom_rank": mom_rank.get(iid), "mom_n": n_mom,
+                       "rev_rank": rev_rank.get(iid), "rev_n": n_rev, "combo_pct": combo_score.get(iid),
+                       "P1_MOM10": iid in p1, "P2_GROW20": iid in p2, "P3_COMBO10": iid in p3}
 
 
 def run_analysis(index_name: str | None = None, now: datetime | None = None) -> list[dict]:

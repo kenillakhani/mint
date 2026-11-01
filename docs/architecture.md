@@ -20,7 +20,8 @@ is a package, and each one talks to its neighbours through the contracts in `cor
  analytics/ (pure functions: technicals, fundamentals, setups, risk, scoring)  │
         ▼                                                             │
  pipeline/ ingest.py · analyze.py · discover.py · research.py ───────────────┘
- backtest/ engine.py (same evaluate() as live, causal pivots) · metrics.py · runner.py
+ backtest/ engine.py (same evaluate() as live, causal pivots) · metrics.py · runner.py · factors.py ·
+           fundamental_features.py · hypothesis_runner.py · portfolio.py · portfolio_runner.py
         ▼
  web/ (FastAPI + Jinja + vendored lightweight-charts)   cli.py (typer)
 ```

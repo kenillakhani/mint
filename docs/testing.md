@@ -1,7 +1,7 @@
 # Testing and validation
 
 ```bash
-.venv/bin/pytest -q            # offline suite (no network), about 30 s: 183 tests as of iteration 5
+.venv/bin/pytest -q            # offline suite (no network), about 35 s: 200 tests as of iteration 6 (plus 4 live, incl. every page on the real DB)
 .venv/bin/pytest -q -m live    # NSE archive, Yahoo, and a real `claude -p` structured-output call (~$0.03)
 UPDATE_GOLDEN=1 .venv/bin/pytest tests/test_scenarios.py   # deliberate re-baseline after reviewing a behaviour change
 ```
@@ -19,6 +19,7 @@ UPDATE_GOLDEN=1 .venv/bin/pytest tests/test_scenarios.py   # deliberate re-basel
 | `test_backtest.py` | **Causality:** causal pivots equal pivots on truncated history; fast signals equal brute-force live evaluation bar by bar (3 datasets); rewriting future bars cannot change past signals. **Exits:** target, stop, same-bar tie counts as stop, gap through stop (< −1R), gap over target, entry gaps skipped, time exit, censoring, R on planned risk, costs. **Statistics:** hand-computed values, drawdown, clustered CI wider when trades cluster, bootstrap difference. **Orchestration:** controls are same date, different instrument and matched geometry; deterministic reruns; one open position at a time; chronological splits; persistence and UI |
 | `test_factors.py` | Panel features are causal (future perturbation); fixed-horizon return uses the next open and the H-th close, with costs; a planted momentum effect is detected with monotone quintiles; a null universe gives no significant excess; rebalance periods do not overlap; earnings entry is the 2nd session after the IST event date, with dedup; event control is the same-date universe mean; deterministic block bootstrap; the pre-registered verdict rule; registry sizes match the pre-registration; `/hypotheses` renders |
 | `test_filings.py` | XBRL parsing in both eras (quarter vs YTD, owners vs total incl. artefacts, derived lines, segments), entity-expansion attack rejected, half-year rejection, older bank format, filing lists and candidate selection, dissemination-time handling, the 15:30 IST availability cutoff, YoY/TTM/SUE hand values, no cross-basis comparisons, split-corrected market cap and gate, features invariant to future filings (and changed by them afterwards), H6 entry timing, registry size, storage |
+| `test_portfolio.py` | Hand-computed initial-build costs and next-open timing, flat prices keep NAV, drift-only turnover, causal selection (rewritten future leaves past NAV unchanged), combo requires both features, metrics on a known series, the COMBO decision rule, runner + page on a seeded DB |
 | `test_web_and_live.py` | Every page and API returns 200 on a seeded DB; command-bar routing; live checks (opt-in) |
 
 ## Reasoning scenarios (synthetic, deterministic)

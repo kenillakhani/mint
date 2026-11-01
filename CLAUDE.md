@@ -5,7 +5,8 @@ Decision support only: **no order execution** unless the user explicitly authori
 
 ## Start of every session
 1. Read `docs/roadmap.md` (current milestone, next steps) and the latest `CHANGELOG.md` entry.
-2. `.venv/bin/pytest -q` must pass before and after your change (offline; `-m live` hits NSE/Yahoo/Claude).
+2. `.venv/bin/pytest -q` must pass before and after your change (offline; `-m live` hits NSE/Yahoo/Claude and renders
+   every page on the real DB: run it after any UI change, fixture DBs miss real-data shapes).
 3. Check data state: `.venv/bin/mint health` (or the `/health` page).
 
 ## Commands
@@ -15,7 +16,8 @@ Decision support only: **no order execution** unless the user explicitly authori
 - `mint backtest [--entry signal_close] [--max-hold N] [--cost-free] [--no-save]` → `/backtests` (≈20 s).
 - `mint ingest-earnings` (≈20y EPS history) · `mint ingest-results` (NSE results XBRL, point-in-time; ~1 h first run,
   cached after; `--workers 4 --exclude-index "NIFTY 100"`; run long jobs with `nohup` so they survive the session)
-  · `mint hypotheses --registry iteration3|iteration4|iteration5`, `mint hypotheses-show` → `/hypotheses`.
+  · `mint hypotheses --registry iteration3|iteration4|iteration5`, `mint hypotheses-show` → `/hypotheses`
+  · `mint portfolios` → `/portfolio`; `/screen` shows today's members. Live universe: NIFTY 500.
 - Tests: `.venv/bin/pytest -q`; golden re-baseline only deliberately: `UPDATE_GOLDEN=1 pytest tests/test_scenarios.py`.
 
 ## Architecture (modular monolith, `src/mint/`) — details in docs/architecture.md

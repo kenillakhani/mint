@@ -12,6 +12,7 @@
   {% set p = request.url.path %}
   <nav>
     <a href="/" class="{{ 'on' if p == '/' }}">Overview</a>
+    <a href="/screen" class="{{ 'on' if p.startswith('/screen') }}">Screen</a>
     <a href="/opportunities" class="{{ 'on' if p.startswith('/opp') }}">Opportunities</a>
     <a href="/news" class="{{ 'on' if p.startswith('/news') }}">Filings</a>
     <a href="/discover" class="{{ 'on' if p.startswith('/disc') }}">Discover</a>
@@ -22,7 +23,7 @@
     <a href="/health" class="{{ 'on' if p.startswith('/health') }}">Data</a>
   </nav>
   <form class="cmd" action="/go" method="get">
-    <input id="cmd" name="q" placeholder="SYMBOL ⏎  ·  OPP · NEWS · GRAPH · DISC · BT · HY · PF · HEALTH   ( / to focus )" autocomplete="off">
+    <input id="cmd" name="q" placeholder="SYMBOL ⏎  ·  SCR · OPP · NEWS · GRAPH · DISC · BT · HY · PF · HEALTH   ( / to focus )" autocomplete="off">
   </form>
 </header>
 <main>
