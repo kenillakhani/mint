@@ -113,3 +113,9 @@ def test_pit_runner_end_to_end_on_synthetic_market(db, monkeypatch):
     assert set(s1) == {"primary", "raw"} and s1["primary"]["excess_vs_ew"]["all"]["n"] > 5
     assert run["verdicts"]["S1_momentum"]["PIT_ex100"] in ("survives", "weakened", "fails")
     assert run["S2_S3_status"]["status"] == "pending data"      # no filings in this DB
+
+
+def test_legacy_parser_two_digit_year():
+    raw = (b"SYMBOL,SERIES,OPEN,HIGH,LOW,CLOSE,LAST,PREVCLOSE,TOTTRDQTY,TOTTRDVAL,TIMESTAMP,TOTALTRADES,ISIN,\n"
+           b"ABC,EQ,1,1,1,1,1,1,1,1,13-Jul-20,1,X,\n")
+    assert str(mh.parse_legacy_bhavcopy(raw)["date"].iloc[0]) == "2020-07-13"

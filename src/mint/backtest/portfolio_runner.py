@@ -15,6 +15,7 @@ from mint.backtest import fundamental_features as ff
 from mint.backtest import portfolio as pf
 from mint.backtest.engine import new_run_id
 from mint.backtest.hypothesis_runner import load_filed_quarters, registry_commit
+from mint.backtest.tax import TaxBook
 from mint.config import load_config
 from mint.pipeline.ingest import BENCHMARK_ID
 from mint.storage import repo
@@ -59,11 +60,21 @@ def run_portfolios(echo: Callable[[str], None] | None = print, persist: bool = T
         counts = have.sum(axis=1)
         start = int((counts >= 30).to_numpy().argmax())
         ew = pf.simulate(panel, pf.everything(), elig, buy_pct, sell_pct, start_i=start)
+        cap = cfg.get("portfolio", {}).get("notional_capital_inr", 1_000_000)
+        ew_tax = pf.simulate(panel, pf.everything(), elig, buy_pct, sell_pct, start_i=start,
+                             tax_book=TaxBook(notional_capital_inr=cap))
         dec_dates = [panel.dates[i] for i in ew.decisions]
-        res = {"EW": {"metrics": pf.split_summaries(ew.nav, ew.trades, bounds), "nav": _weekly(ew.nav)}}
+        res = {"EW": {"metrics": pf.split_summaries(ew.nav, ew.trades, bounds), "nav": _weekly(ew.nav),
+                      "post_tax": {"metrics": pf.summarise(ew_tax.nav, ew_tax.trades)}}}
         for name, make in PORTFOLIOS.items():
             sim = pf.simulate(panel, make(), elig, buy_pct, sell_pct, start_i=start)
+            book = TaxBook(notional_capital_inr=cap)
+            taxed = pf.simulate(panel, make(), elig, buy_pct, sell_pct, start_i=start, tax_book=book)
             res[name] = {"metrics": pf.split_summaries(sim.nav, sim.trades, bounds),
+                         "post_tax": {"metrics": pf.summarise(taxed.nav, taxed.trades),
+                                      "excess_vs_ew": pf.period_excess(taxed.nav, ew_tax.nav, dec_dates, bounds),
+                                      "tax_paid_by_fy": {str(k): round(v, 5) for k, v in book.paid.items()},
+                                      "notional_capital_inr": cap},
                          "excess_vs_ew": pf.period_excess(sim.nav, ew.nav, dec_dates, bounds),
                          "avg_holdings": float(pd.DataFrame(sim.trades)["n_selected"].mean()) if sim.trades else None,
                          "nav": _weekly(sim.nav)}

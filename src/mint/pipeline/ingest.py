@@ -429,7 +429,10 @@ def run_market_history_ingest(since: date = date(2016, 6, 1), until: date | None
                     continue
                 return d, None, f"{u}: {e}"
             parse = mh.parse_udiff_bhavcopy if "BhavCopy_NSE_CM" in u else mh.parse_legacy_bhavcopy
-            return d, (u, parse(content)), None
+            try:
+                return d, (u, parse(content)), None
+            except Exception as e:  # one malformed file must not stop the history
+                return d, None, f"{u}: parse {type(e).__name__}: {str(e)[:150]}"
         return d, None, "404"
 
     for start in range(0, len(days), 40):
@@ -440,6 +443,9 @@ def run_market_history_ingest(since: date = date(2016, 6, 1), until: date | None
             for d, got, err in results:
                 if got is None:
                     stats["holidays_or_missing"] += 1
+                    if err and err != "404":
+                        stats.setdefault("errors", []).append(err)
+                        _log(echo, f"  ! {err}")
                     continue
                 url, df = got
                 if df.empty:

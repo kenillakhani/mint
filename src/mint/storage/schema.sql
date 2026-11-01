@@ -348,3 +348,12 @@ CREATE TABLE IF NOT EXISTS pit_runs (
     registry_commit  VARCHAR,
     payload          JSON NOT NULL
 );
+
+-- Forward paper tracking (hypothetical; no orders): members frozen at each decision date.
+CREATE TABLE IF NOT EXISTS paper_decisions (
+    decision_date  DATE NOT NULL,
+    portfolio      VARCHAR NOT NULL,
+    instrument_id  VARCHAR NOT NULL,
+    recorded_at    TIMESTAMPTZ NOT NULL,
+    PRIMARY KEY (decision_date, portfolio, instrument_id)
+);

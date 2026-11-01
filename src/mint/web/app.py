@@ -299,6 +299,19 @@ def screen_page(request: Request):
                  as_of=as_of, review=review, eligible=eligible, universe=len(rows))
 
 
+@app.get("/paper", response_class=HTMLResponse)
+def paper_page(request: Request):
+    from mint.pipeline import paper
+    try:
+        res = paper.nav()
+    except Exception as e:  # pricing gaps should not take the page down
+        res = {"started": False, "error": f"{type(e).__name__}: {e}"}
+    with connect(read_only=True) as con:
+        log = con.execute("""SELECT decision_date, portfolio, count(*) n FROM paper_decisions GROUP BY 1, 2
+                             ORDER BY 1 DESC, 2""").df().to_dict("records")
+    return _page(request, "paper.html", res=res, log=log)
+
+
 @app.get("/portfolio", response_class=HTMLResponse)
 def portfolio_page(request: Request):
     from mint.backtest.portfolio_runner import latest_run
@@ -332,7 +345,7 @@ def go(q: str = ""):
     """Command bar: '<SYMBOL>' opens a company; mnemonics open pages."""
     q = q.strip().upper()
     routes = {"OPP": "/opportunities", "NEWS": "/news", "N": "/news", "GRAPH": "/graph", "G": "/graph",
-              "BT": "/backtests", "BACKTEST": "/backtests", "HY": "/hypotheses", "HYP": "/hypotheses", "PF": "/portfolio", "PORT": "/portfolio", "SCR": "/screen", "SCREEN": "/screen",
+              "BT": "/backtests", "BACKTEST": "/backtests", "HY": "/hypotheses", "HYP": "/hypotheses", "PF": "/portfolio", "PORT": "/portfolio", "SCR": "/screen", "SCREEN": "/screen", "PAPER": "/paper",
               "DISC": "/discover", "HEALTH": "/health", "H": "/health", "": "/", "HOME": "/"}
     if q in routes:
         return RedirectResponse(routes[q], status_code=303)

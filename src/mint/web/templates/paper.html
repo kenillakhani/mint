@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Paper{% endblock %}
+{% block body %}
+<div class="disclaimer">Forward paper tracking of the pre-registered portfolios: members are frozen when recorded (every 21 sessions via <code>mint paper record</code>)
+  and valued with the backtest engine (next-open trades, equal weight, Indian costs). This is the only genuinely out-of-sample evidence. <b>Hypothetical; no orders are placed.</b></div>
+{% if res.error %}<div class="panel"><div class="body warn">{{ res.error }}</div></div>{% endif %}
+{% if not res.started %}<div class="panel"><div class="body note">No paper decisions yet. Run <code>mint analyze</code> then <code>mint paper record</code>.</div></div>
+{% else %}
+<div class="grid g2">
+  <div class="panel"><h3>Since {{ res.start }} <small>prices to {{ res.last_price_date }} · {{ res.decisions|length }} decision(s)</small></h3>
+    <table><thead><tr><th>Portfolio</th><th class="n">Return</th><th class="n">Holdings</th></tr></thead>
+    {% for p, v in res.portfolios.items() %}<tr><td class="mono">{{ p }}</td><td class="n {{ v.return_pct|cls }}">{{ v.return_pct|pct(2) if v.return_pct is not none else 'not yet traded' }}</td><td class="n">{{ v.holdings }}</td></tr>{% endfor %}</table>
+    <div id="paper_nav" style="height:260px"></div></div>
+  <div class="panel"><h3>Decision log</h3><div class="scroll" style="max-height:340px"><table>
+    {% for l in log %}<tr><td class="mono">{{ l.decision_date }}</td><td class="mono">{{ l.portfolio }}</td><td class="n">{{ l.n }}</td></tr>{% endfor %}</table></div></div>
+</div>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
+<script>
+const res = {{ res|tojson }};
+if (res.started) {
+  const chart = LightweightCharts.createChart(document.getElementById('paper_nav'), { autoSize: true,
+    layout: { background: { color: '#12161b' }, textColor: '#7d8894' }, grid: { vertLines: { color: '#1a1f25' }, horzLines: { color: '#1a1f25' } } });
+  [['P1_MOM10', '#f5a623'], ['P2_GROW20', '#3fb950'], ['P3_COMBO10', '#b58cff'], ['EW', '#7d8894']].forEach(([k, c]) =>
+    res.portfolios[k] && res.portfolios[k].nav.length && chart.addLineSeries({ color: c, lineWidth: 2, priceLineVisible: false }).setData(res.portfolios[k].nav));
+  chart.timeScale().fitContent();
+}
+</script>
+{% endblock %}

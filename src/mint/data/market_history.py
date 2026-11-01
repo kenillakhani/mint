@@ -32,8 +32,13 @@ def parse_legacy_bhavcopy(content: bytes) -> pd.DataFrame:
     df = pd.read_csv(io.BytesIO(_unzip(content)))
     df.columns = [c.strip() for c in df.columns]
     df = df[df["SERIES"].astype(str).str.strip() == "EQ"]
+    ts = df["TIMESTAMP"].astype(str).str.strip()
+    when = pd.to_datetime(ts, format="%d-%b-%Y", errors="coerce")
+    when = when.fillna(pd.to_datetime(ts, format="%d-%b-%y", errors="coerce"))   # e.g. 13-Jul-20 (Jul-2020 files)
+    if when.isna().any():
+        raise ValueError(f"unparseable TIMESTAMP values: {sorted(set(ts[when.isna()]))[:3]}")
     out = pd.DataFrame({
-        "date": pd.to_datetime(df["TIMESTAMP"].astype(str).str.strip(), format="%d-%b-%Y").dt.date,
+        "date": when.dt.date,
         "symbol": df["SYMBOL"].astype(str).str.strip(), "isin": df["ISIN"].astype(str).str.strip(),
         "open": df["OPEN"].astype(float), "high": df["HIGH"].astype(float), "low": df["LOW"].astype(float),
         "close": df["CLOSE"].astype(float), "prev_close": df["PREVCLOSE"].astype(float),

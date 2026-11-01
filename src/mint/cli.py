@@ -252,6 +252,23 @@ def pit_test(no_save: bool = False) -> None:
                f"({run['S2_S3_status']['with_parsed_filings']}/{run['S2_S3_status']['symbols_ever_in_PIT_ex100']} symbols with filings)")
 
 
+@app.command("paper")
+def paper_cmd(action: str = typer.Argument("show", help="record | show"), force: bool = False) -> None:
+    """Forward paper tracking of the pre-registered portfolios (hypothetical; no orders)."""
+    from mint.pipeline import paper
+    if action == "record":
+        typer.echo(paper.record(force=force))
+        return
+    res = paper.nav()
+    if not res.get("started"):
+        typer.echo("no paper decisions yet: `mint paper record`")
+        return
+    typer.echo(f"started {res['start']}; decisions {res['decisions']}; prices to {res['last_price_date']}")
+    for p, v in res["portfolios"].items():
+        typer.echo(f"  {p:<11} return {v['return_pct']:+.2f}%  holdings {v['holdings']}" if v["return_pct"] is not None
+                   else f"  {p:<11} not yet traded")
+
+
 @app.command("hypotheses-show")
 def hypotheses_show(registry: str = "iteration5") -> None:
     """Print the latest stored run of a registry."""

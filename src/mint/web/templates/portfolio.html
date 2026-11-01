@@ -28,6 +28,9 @@
         <td class="n">{{ r(e.all.t_stat) if e.all else '–' }}</td>
         {% for s in ['train', 'validation', 'test'] %}<td class="n {{ (e[s] or {}).mean_excess_pct|cls if e[s] else '' }}">{{ r((e[s] or {}).mean_excess_pct) if e[s] else '–' }}</td>{% endfor %}</tr>{% endfor %}
     </table>
+    <div class="note" style="padding:4px 7px">Post-tax (Indian STCG/LTCG, FIFO lots, set-off, notional capital ₹{{ '{:,.0f}'.format((res.P1_MOM10.post_tax or {}).notional_capital_inr or 0) }}):
+      {% for name in ['P1_MOM10', 'P2_GROW20', 'P3_COMBO10', 'EW'] %}{% set pt = (res[name].post_tax or {}).metrics or {} %}{% set pe = ((res[name].post_tax or {}).excess_vs_ew or {}).all or {} %}
+      <span class="mono" style="margin-left:8px">{{ name }} CAGR {{ n(pt.cagr_pct) }}%{% if pe %}, vs EW {{ r(pe.mean_excess_pct) }}%/period (t {{ r(pe.t_stat) }}){% endif %}</span>{% endfor %}</div>
     <div class="note" style="padding:4px 7px">Period CAGR by split (train / validation / test):
       {% for name in ['P1_MOM10', 'P2_GROW20', 'P3_COMBO10', 'EW'] %}<span class="mono" style="margin-left:8px">{{ name }} {{ n(res[name].metrics.train.cagr_pct) }} / {{ n(res[name].metrics.validation.cagr_pct) }} / {{ n(res[name].metrics.test.cagr_pct) }}%</span>{% endfor %}</div>
     </div>

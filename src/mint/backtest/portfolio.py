@@ -32,7 +32,10 @@ class SimResult:
 
 
 def simulate(panel: Panel, select: Selector, eligible: pd.DataFrame, buy_pct: float, sell_pct: float,
-             rebalance: int = 21, min_universe: int = 30, start_i: int | None = None) -> SimResult:
+             rebalance: int = 21, min_universe: int = 30, start_i: int | None = None,
+             tax_book=None, decision_days: list[int] | None = None) -> SimResult:
+    """tax_book: an optional mint.backtest.tax.TaxBook. When given, FIFO lots track realised gains, each completed
+    financial year's tax is paid at the next trade, and the open year's tax is accrued on the final NAV."""
     o = panel["open"].to_numpy(dtype=float)
     c = panel["close"].ffill(limit=None).to_numpy(dtype=float)     # carry last close for valuation
     ids = list(panel["close"].columns)
@@ -46,6 +49,9 @@ def simulate(panel: Panel, select: Selector, eligible: pd.DataFrame, buy_pct: fl
     decisions, trades = [], []
     next_decision = first
     started = False
+    decision_set = set(decision_days or [])
+    if decision_days:
+        first = min(first, min(decision_days))
     for i in range(first, n):
         # trade at today's open if yesterday was a decision date
         if decisions and decisions[-1] == i - 1:
@@ -54,6 +60,11 @@ def simulate(panel: Panel, select: Selector, eligible: pd.DataFrame, buy_pct: fl
             px_open = o[i]
             value_px = np.where(np.isnan(px_open), c[i - 1], px_open)          # held, untradeable: last close
             book = float(np.nansum(shares * value_px)) + cash
+            if tax_book is not None:
+                from mint.backtest.tax import fy_of
+                due = tax_book.settle_through(fy_of(panel.dates[i].date()))
+                cash -= due
+                book -= due
             tradeable = [iid for iid in chosen if not math.isnan(px_open[col[iid]])]
             current = np.nan_to_num(shares * value_px)
             # untradeable holdings cannot be sold today: keep them, and split only the remaining value
@@ -72,18 +83,36 @@ def simulate(panel: Panel, select: Selector, eligible: pd.DataFrame, buy_pct: fl
             target_after = target * scale
             target_after[stuck] = current[stuck]                                  # do not rescale what we cannot trade
             with np.errstate(divide="ignore", invalid="ignore"):
-                shares = np.where(target_after > 0, target_after / value_px, 0.0)
+                new_shares = np.where(target_after > 0, target_after / value_px, 0.0)
+            if tax_book is not None:
+                d = panel.dates[i].date()
+                for k in np.flatnonzero(np.abs(new_shares - shares) > 1e-12):
+                    if np.isnan(px_open[k]):
+                        continue
+                    delta = new_shares[k] - shares[k]
+                    if delta < 0:
+                        tax_book.sell(ids[k], -delta, float(px_open[k]), d)
+                    else:
+                        tax_book.buy(ids[k], delta, float(px_open[k]), d)
+            shares = new_shares
             cash = book - costs - float(np.nansum(shares * value_px))
             trades.append({"date": panel.dates[i].strftime("%Y-%m-%d"), "n_selected": len(tradeable), "buys": buys,
                            "sells": sells, "costs": costs, "book": book})
             started = True
         if started:
             nav[i] = float(np.nansum(shares * c[i])) + cash
-        if i == next_decision and i + 1 < n:
+        if decision_days is not None:
+            if i in decision_set and i + 1 < n:
+                decisions.append(i)          # recorded schedule (paper tracking): no universe-size gate
+        elif i == next_decision and i + 1 < n:
             if counts[i] >= min_universe:
                 decisions.append(i)
             next_decision = i + rebalance
     s = pd.Series(nav, index=panel.dates).dropna()
+    if tax_book is not None and len(s):
+        from mint.backtest.tax import fy_of
+        accrued = tax_book.settle_through(fy_of(s.index[-1].date()) + 1)   # open year accrued at the end
+        s.iloc[-1] -= accrued
     return SimResult(nav=s, decisions=decisions, trades=trades)
 
 

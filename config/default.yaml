@@ -50,6 +50,10 @@ risk:
     gst_pct_on_fees: 18.0       # on brokerage + exchange + SEBI charges
     dp_charge_per_sell_inr: 15.93
 
+portfolio:
+  # Post-tax simulation (backtest/tax.py): the LTCG exemption is in rupees, so it needs a capital size.
+  notional_capital_inr: 1000000
+
 backtest:
   # Fixed chronological splits for hypothesis research (docs/hypotheses.md). Tune on train only.
   splits:
