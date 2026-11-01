@@ -32,7 +32,7 @@ def registry_commit() -> str | None:
 def load_filed_quarters(con, ids: list[str]) -> dict:
     """One row per (instrument, quarter) from parsed exchange filings, wide on the metrics the features need."""
     df = con.execute("""
-        SELECT f.instrument_id, f.period_end, f.disseminated_at, ff.metric, ff.value
+        SELECT f.instrument_id, f.period_end, f.basis, f.disseminated_at, ff.metric, ff.value
         FROM filings f JOIN filed_financials ff USING (filing_id)
         WHERE f.status = 'parsed' AND ff.period_kind = 'Q'
           AND ff.metric IN ('revenue', 'net_income', 'operating_income', 'shares_outstanding')
@@ -40,7 +40,8 @@ def load_filed_quarters(con, ids: list[str]) -> dict:
     out = {}
     if df.empty:
         return out
-    w = df.pivot_table(index=["instrument_id", "period_end", "disseminated_at"], columns="metric", values="value").reset_index()
+    df["basis"] = df["basis"].fillna("unknown")
+    w = df.pivot_table(index=["instrument_id", "period_end", "basis", "disseminated_at"], columns="metric", values="value").reset_index()
     for iid, g in w.groupby("instrument_id"):
         if iid in ids:
             out[iid] = g.drop(columns="instrument_id").reset_index(drop=True)

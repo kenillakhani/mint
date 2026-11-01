@@ -99,3 +99,13 @@ def test_prefer_sources_and_reconcile():
     assert got[("2026-03-31", "total_equity")] == (500.0, "yahoo")
     rec = fa.reconcile_sources(fin)
     assert rec["compared"] == 2 and [c["metric"] for c in rec["conflicts"]] == ["net_income"]  # 1% ok, 20% flagged
+
+
+def test_consistent_basis_drops_other_basis_filing_rows():
+    rows = [("2018-06-30", "Q", "revenue", 50.0, "nse_xbrl", "standalone"),
+            ("2019-06-30", "Q", "revenue", 120.0, "nse_xbrl", "consolidated"),
+            ("2018-06-30", "Q", "revenue", 100.0, "yahoo", "unknown")]
+    fin = pd.DataFrame(rows, columns=["period_end", "period_type", "metric", "value", "source", "basis"])
+    best = fa.prefer_sources(fa.consistent_basis(fin))
+    got = {r.period_end: (r.value, r.source) for r in best.itertuples()}
+    assert got["2018-06-30"] == (100.0, "yahoo") and got["2019-06-30"] == (120.0, "nse_xbrl")

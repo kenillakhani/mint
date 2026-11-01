@@ -252,3 +252,28 @@ def test_store_filing_writes_point_in_time_rows(db):
     assert rev["value"] == 639730000000.0 and rev["source"] == "nse_xbrl"
     assert pd.Timestamp(rev["available_at"]) == pd.Timestamp("2025-01-09 21:40:06", tz=IST)
     assert "interest_expense" in set(fin["metric"]) and segs == 6
+
+
+def test_features_never_compare_across_basis():
+    """Standalone quarters 2018-19, consolidated from 2019-06 at twice the size, both filed from then on.
+    A cross-basis YoY would show ~+100%; within-basis YoY shows the true ~+12.6%."""
+    stand = quarters(n=12, start="2018-03-31", growth=0.03).assign(basis="standalone")
+    cons = quarters(n=8, start="2019-06-30", growth=0.03)
+    cons["revenue"] *= 2 * (1.03 ** 5)  # consolidated level continues the same growth path, at 2x scale
+    cons["net_income"] *= 2 * (1.03 ** 5)
+    cons = cons.assign(basis="consolidated")
+    bars = _bars(4)
+    panel = factors.build_panel(bars, 0)
+    q = {"NSE:S0": pd.concat([stand, cons], ignore_index=True)}
+    ff.add_to_panel(panel, q, {}, {})
+    yoy = panel["rev_yoy"]["NSE:S0"].dropna()
+    assert yoy.max() < 0.2 and yoy.min() > 0.05   # no spurious +100% jump at the switch
+    ev = ff.sue_events(panel, q)
+    assert not ev.duplicated(["instrument_id", "event_date"]).any()
+
+
+def test_owners_profit_implausibly_small_uses_total():
+    m = {"net_income_owners": 52.7, "net_income_total": 3310.6}
+    w = []
+    xr._derive(m, "consolidated", w)
+    assert m["net_income"] == 3310.6 and w

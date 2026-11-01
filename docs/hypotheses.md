@@ -187,3 +187,20 @@ Total: 11 configurations.
 
 ## Results (iteration 4)
 *(appended after the run; the protocol above is not edited)*
+
+### Iteration 4 addendum: data handling clarified before any run (2026-11-01)
+Ingest validation against Yahoo found three data defects. The protocol's intent (one consistent figure per company
+and quarter) is kept, and the mechanics are clarified **before any H5–H8 run**:
+1. **Basis switching.** 56 of 100 companies file standalone quarters before FY2019-20 (when SEBI mandated
+   quarterly consolidated results) and consolidated after.
+   - Both bases are now ingested.
+   - Every feature is computed **within one basis**. The consolidated value is used where defined, else the
+     standalone value. Each is point-in-time from its own filing.
+   - Growth, SUE and TTM never compare across bases.
+2. **Owners' profit artefacts.** Some consolidated filings report the owners' share as exactly 0, or below 20% of
+   a positive total (a minority figure in the owners field). Total profit is used instead (parser v3 and v4),
+   with a warning.
+3. **Half-year contexts.** Filings whose current context is not a quarter are rejected, and the next filing for
+   that quarter is tried (parser v2).
+
+H6 uses one event per company and quarter: the consolidated SUE when defined, else the standalone one.

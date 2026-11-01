@@ -259,6 +259,18 @@ def as_of_label(d: date | None) -> str:
 SOURCE_PRECEDENCE = ("nse_xbrl", "yahoo")
 
 
+def consistent_basis(fin: pd.DataFrame, source: str = "nse_xbrl") -> pd.DataFrame:
+    """Keep only `source` rows on the same basis as its latest quarter, so growth never compares standalone with
+    consolidated quarters (other sources then fill the dropped periods)."""
+    if fin.empty or "basis" not in fin.columns or "source" not in fin.columns:
+        return fin
+    rows = fin[(fin["source"] == source) & (fin["period_type"] == "Q")]
+    if rows.empty:
+        return fin
+    latest = rows.sort_values("period_end")["basis"].iloc[-1]
+    return fin[~((fin["source"] == source) & (fin["basis"] != latest))]
+
+
 def prefer_sources(fin: pd.DataFrame, order: tuple[str, ...] = SOURCE_PRECEDENCE) -> pd.DataFrame:
     """One row per (period_end, period_type, metric): the highest-precedence source wins. Exchange filings
     (official, point-in-time) outrank the aggregator; other sources fill periods/metrics the filings lack."""

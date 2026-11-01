@@ -234,8 +234,9 @@ def run_results_ingest(index_name: str | None = None, since: date = date(2017, 4
         except Exception as e:
             stats["failures"].append(f"{inst.symbol} list: {type(e).__name__}: {str(e)[:120]}")
             continue
-        cands = xbrl_results.filing_candidates(rows, since)
-        for period_end, options in cands.items():
+        cands = xbrl_results.candidates_by_basis(rows, since)
+        cons_parsed: set = set()
+        for (period_end, basis), options in cands.items():
             if any(o["filing_id"] in done for o in options):
                 stats["filings_skipped_cached"] += 1
                 continue
@@ -255,19 +256,23 @@ def run_results_ingest(index_name: str | None = None, since: date = date(2017, 4
                         warnings.append("no mapped facts")
                 except Exception as e:
                     status, warnings = "failed", [f"{type(e).__name__}: {str(e)[:200]}"]
-                _store_filing(inst.instrument_id, f, parsed, status, warnings)
+                # the `financials` table (live analysis) keeps one basis per period: consolidated when it parsed
+                to_fin = status == "parsed" and (basis == "consolidated" or period_end not in cons_parsed)
+                _store_filing(inst.instrument_id, f, parsed, status, warnings, write_financials=to_fin)
+                if status == "parsed" and basis == "consolidated":
+                    cons_parsed.add(period_end)
                 stats["filings_parsed" if status == "parsed" else "filings_failed"] += 1
                 if status == "parsed":
                     stats["bank_format"] += int(parsed.is_bank_format)
                     break
-        _log(echo, f"[{n}/{len(insts)}] {inst.symbol}: {len(cands)} quarters since {since}")
+        _log(echo, f"[{n}/{len(insts)}] {inst.symbol}: {len({k[0] for k in cands})} quarters since {since}")
     with connect() as con:
         repo.finish_run(con, run_id, "ok" if not stats["failures"] else "partial", stats["filings_parsed"],
                         stats["filings_failed"] + len(stats["failures"]), "\n".join(stats["failures"][:50]))
     return stats
 
 
-def _store_filing(iid: str, f: dict, parsed, status: str, warnings: list[str]) -> None:
+def _store_filing(iid: str, f: dict, parsed, status: str, warnings: list[str], write_financials: bool = True) -> None:
     from mint.data import xbrl_results
     now = datetime.now(timezone.utc)
     basis = (parsed.basis if parsed and parsed.basis else f["basis"])
@@ -281,8 +286,9 @@ def _store_filing(iid: str, f: dict, parsed, status: str, warnings: list[str]) -
         con.execute("DELETE FROM filed_segments WHERE filing_id = ?", [f["filing_id"]])
         if status != "parsed":
             return
-        con.execute("DELETE FROM financials WHERE instrument_id = ? AND period_end = ? AND source = 'nse_xbrl'",
-                    [iid, f["period_end"]])
+        if write_financials:
+            con.execute("DELETE FROM financials WHERE instrument_id = ? AND period_end = ? AND source = 'nse_xbrl'",
+                        [iid, f["period_end"]])
         rows = [(f["filing_id"], iid, f["period_end"], kind, basis, m, float(v), f["disseminated_at"])
                 for kind, d in (("Q", parsed.quarter), ("YTD", parsed.ytd)) for m, v in d.items()]
         con.executemany("INSERT OR REPLACE INTO filed_financials VALUES (?, ?, ?, ?, ?, ?, ?, ?)", rows)
@@ -295,7 +301,7 @@ def _store_filing(iid: str, f: dict, parsed, status: str, warnings: list[str]) -
                 "source": "nse_xbrl", "source_field": m, "retrieved_at": now, "available_at": f["disseminated_at"],
                 "available_at_method": "exchange_dissemination", "origin": "live"}
                for m, canon in FILED_TO_CANONICAL.items() if m in parsed.quarter]
-        if fin:
+        if fin and write_financials:
             df = pd.DataFrame(fin)
             con.register("_fin", df)
             con.execute("INSERT OR REPLACE INTO financials BY NAME SELECT * FROM _fin")

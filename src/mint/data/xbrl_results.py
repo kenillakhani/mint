@@ -25,7 +25,7 @@ from datetime import date
 
 from defusedxml import ElementTree as SafeET
 
-PARSER_VERSION = "3"   # v2: non-quarter contexts rejected, older bank format; v3: owners=0 artefact -> total
+PARSER_VERSION = "4"   # v2 non-quarter rejected + old bank format; v3 owners=0 -> total; v4 owners<20% of total -> total
 
 # canonical metric -> XBRL local name(s); first present wins
 LINE_ITEMS: dict[str, list[str]] = {
@@ -165,6 +165,11 @@ def _derive(m: dict[str, float], basis: str | None = None, warnings: list[str] |
         ni = total
         if warnings is not None and "owners' profit reported as 0; total profit used" not in warnings:
             warnings.append("owners' profit reported as 0; total profit used")
+    elif total is not None and total > 0 and 0 < owners < 0.2 * total:
+        # e.g. ADANIPORTS Q1 FY26: owners 52.7 cr vs total 3,310.6 cr (minority figure in the owners field)
+        ni = total
+        if warnings is not None and "owners' profit < 20% of total; total profit used" not in warnings:
+            warnings.append("owners' profit < 20% of total; total profit used")
     else:
         ni = owners
     if ni is not None:
@@ -255,6 +260,22 @@ def filing_candidates(rows: list[dict], since: date | None = None) -> dict:
     for k in out:
         out[k].sort(key=lambda r: (0 if r["basis"] == "consolidated" else 1, r["disseminated_at"]))
     return dict(sorted(out.items()))
+
+
+def candidates_by_basis(rows: list[dict], since: date | None = None) -> dict:
+    """(period_end, basis) -> filings of that basis, earliest dissemination first. Both bases are ingested so that
+    every feature can be computed within one basis (SEBI made quarterly consolidated results mandatory only from
+    FY2019-20, so most companies switch basis inside the sample)."""
+    out: dict = {}
+    for r in rows:
+        if r["period_end"] is None or r["disseminated_at"] is None or not r["xbrl_url"]:
+            continue
+        if since and r["period_end"] < since:
+            continue
+        out.setdefault((r["period_end"], r["basis"]), []).append(r)
+    for k in out:
+        out[k].sort(key=lambda r: r["disseminated_at"])
+    return dict(sorted(out.items(), key=lambda kv: (kv[0][0], kv[0][1] != "consolidated")))
 
 
 def choose_filings(rows: list[dict], since: date | None = None) -> list[dict]:

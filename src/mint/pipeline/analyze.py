@@ -75,7 +75,7 @@ def analyze_instrument(inst: Instrument, bars: pd.DataFrame, bench_close: pd.Ser
 
     # Fundamentals: exchange filings first, aggregator fills gaps; disagreements are surfaced
     recon = fa.reconcile_sources(fin)
-    fin = fa.prefer_sources(fin)
+    fin = fa.prefer_sources(fa.consistent_basis(fin))
     if recon["conflicts"]:
         out["data_flags"].append(f"NSE filings vs Yahoo differ >2% on {len(recon['conflicts'])} of {recon['compared']} "
                                  f"quarterly values (filings used)")

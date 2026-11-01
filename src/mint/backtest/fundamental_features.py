@@ -108,18 +108,28 @@ def add_to_panel(panel: Panel, quarters: dict[str, pd.DataFrame], actions: dict[
         if q is None or q.empty:
             continue
         diag["instruments_with_filings"] += 1
-        feats = quarterly_features(q)
-        diag["quarters"] += len(feats)
-        idx = [effective_session(panel.dates, d) for d in feats["disseminated_at"]]
-        feats["eff"] = idx
-        feats = feats.dropna(subset=["eff"]).sort_values(["eff", "period_end"]).drop_duplicates("eff", keep="last")
-        for k in QUARTER_FEATURES:
-            s = pd.Series(np.nan, index=panel.dates)
-            s.iloc[feats["eff"].astype(int).to_numpy()] = feats[k].to_numpy(dtype=float)
-            # carry forward from the latest quarter row; a newer quarter overrides even with NaN (no stale values)
+        # Features are computed WITHIN one basis, then consolidated values are used where defined and standalone
+        # values fill the rest (companies switched to quarterly consolidated reporting around FY2019-20).
+        per_basis = []
+        for basis, g in _by_basis(q):
+            feats = quarterly_features(g)
+            diag["quarters"] += len(feats)
+            feats["eff"] = [effective_session(panel.dates, d) for d in feats["disseminated_at"]]
+            feats = feats.dropna(subset=["eff"]).sort_values(["eff", "period_end"]).drop_duplicates("eff", keep="last")
             mask = pd.Series(False, index=panel.dates)
             mask.iloc[feats["eff"].astype(int).to_numpy()] = True
-            daily[k][iid] = _ffill_rows(s, mask)
+            series = {}
+            for k in QUARTER_FEATURES:
+                v = pd.Series(np.nan, index=panel.dates)
+                v.iloc[feats["eff"].astype(int).to_numpy()] = feats[k].to_numpy(dtype=float)
+                # carry forward from the latest quarter row; a newer quarter overrides even with NaN (no stale values)
+                series[k] = _ffill_rows(v, mask)
+            per_basis.append(series)
+        for k in QUARTER_FEATURES:
+            combined = per_basis[0][k]
+            for other in per_basis[1:]:
+                combined = combined.combine_first(other[k])
+            daily[k][iid] = combined
     for k in QUARTER_FEATURES:
         panel.f[k] = pd.DataFrame(daily[k], index=panel.dates).reindex(columns=panel.ids)
     # market cap and yields
@@ -160,18 +170,31 @@ def _ffill_rows(values: pd.Series, mask: pd.Series) -> pd.Series:
     return out
 
 
+def _by_basis(q: pd.DataFrame):
+    """Yield (basis, rows) consolidated first; a frame without a basis column is one series."""
+    if "basis" not in q.columns:
+        yield None, q
+        return
+    for b in sorted(q["basis"].fillna("unknown").unique(), key=lambda b: b != "consolidated"):
+        yield b, q[q["basis"].fillna("unknown") == b]
+
+
 def sue_events(panel: Panel, quarters: dict[str, pd.DataFrame]) -> pd.DataFrame:
-    """H6 events: entry at the open of the first session dated after the dissemination date."""
+    """H6 events: one per (instrument, quarter), SUE computed within one basis (consolidated preferred when its SUE
+    is defined). Entry at the open of the first session dated after that filing's dissemination date."""
     rows = []
     for iid, q in quarters.items():
         if iid not in panel.ids or q is None or q.empty:
             continue
-        for r in quarterly_features(q).itertuples():
-            if math.isnan(r.sue):
-                continue
-            e = effective_session(panel.dates, r.disseminated_at, entry_rule=True)
-            if e is None:
-                continue
-            rows.append({"instrument_id": iid, "event_date": pd.Timestamp(pd.Timestamp(r.disseminated_at).date()),
-                         "entry_i": e, "surprise_pct": float(r.sue)})
+        seen = set()
+        for basis, g in _by_basis(q):
+            for r in quarterly_features(g).itertuples():
+                if math.isnan(r.sue) or r.period_end in seen:
+                    continue
+                e = effective_session(panel.dates, r.disseminated_at, entry_rule=True)
+                if e is None:
+                    continue
+                seen.add(r.period_end)
+                rows.append({"instrument_id": iid, "event_date": pd.Timestamp(pd.Timestamp(r.disseminated_at).date()),
+                             "entry_i": e, "surprise_pct": float(r.sue), "basis": basis})
     return pd.DataFrame(rows)
