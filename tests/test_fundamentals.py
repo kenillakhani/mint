@@ -119,3 +119,32 @@ def test_fundamental_momentum_is_revenue_yoy_percentile():
     undefined = fa.growth("revenue_yoy", 50.0, -10.0)
     s2, e2, _ = scoring.fundamental_momentum(None, undefined)
     assert s2 is None and "negative" in e2  # reason carried through, nothing invented
+
+
+def test_plausible_share_count_skips_mis_scaled_filing():
+    """SWANCORP Jun-2026: one XBRL share count in the wrong unit (1e5x) must not become the market-cap input."""
+    import pandas as pd
+    from mint.pipeline.analyze import plausible_share_count
+    sh = pd.DataFrame({"period_end": pd.to_datetime(["2025-09-30", "2025-12-31", "2026-03-31", "2026-06-30"]),
+                       "value": [313457000.0, 313457000.0, 313457000.0, 31345688600000.0]})
+    v, period, note = plausible_share_count(sh)
+    assert v == 313457000.0 and str(period.date()) == "2026-03-31" and "2026-06-30" in note
+    # a genuine 1:10 split is kept
+    split = sh.assign(value=[1e8, 1e8, 1e8, 1e9])
+    assert plausible_share_count(split)[0] == 1e9 and plausible_share_count(split)[2] is None
+    assert plausible_share_count(sh.iloc[:0])[0] is None
+
+
+def test_plausible_share_count_uses_eps_identity_when_history_is_mis_scaled():
+    """FIVESTAR: every older filing 1e5x too large, latest correct. Net income / EPS picks the right one."""
+    import pandas as pd
+    from mint.pipeline.analyze import plausible_share_count
+    d = pd.to_datetime(["2026-03-31", "2026-06-30", "2026-09-30"])
+    sh = pd.DataFrame({"period_end": d, "value": [2.95e13, 2.95e13, 295196000.0]})
+    fin = pd.DataFrame({"period_end": list(d) * 2, "period_type": "Q", "metric": ["net_income"] * 3 + ["eps_basic"] * 3,
+                        "value": [2.69e9, 2.71e9, 2.99e9, 9.14, 9.19, 10.14]})
+    v, period, note = plausible_share_count(sh, fin)
+    assert v == 295196000.0 and period == d[2] and note is None
+    bad_latest = sh.assign(value=[2.95e8, 2.95e8, 2.95e13])  # SWANCORP shape, with EPS available
+    v, period, note = plausible_share_count(bad_latest, fin)
+    assert v == 2.95e8 and period == d[1] and "2026-09-30" in note

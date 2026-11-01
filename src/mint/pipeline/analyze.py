@@ -45,6 +45,52 @@ def next_and_last_earnings(earnings: pd.DataFrame, now: datetime) -> tuple[dict 
     return nxt, last
 
 
+SHARE_SCALE_LIMIT = 50  # splits/bonuses move share counts up to ~10x; a 50x jump is a mis-scaled filing value
+
+
+def _implied_shares(fin: pd.DataFrame | None) -> dict:
+    """period_end -> net income / EPS from the same filing (an identity independent of the filed share count)."""
+    if fin is None or fin.empty:
+        return {}
+    q = fin[fin["period_type"] == "Q"]
+    ni = q[q["metric"] == "net_income"].groupby("period_end")["value"].first()
+    eps = q[q["metric"].isin(["eps_basic", "eps_diluted"])].sort_values("metric").groupby("period_end")["value"].first()
+    out = {}
+    for d, e in eps.items():
+        n = ni.get(d)
+        if n is not None and pd.notna(n) and pd.notna(e) and e != 0 and n / e > 0:
+            out[d] = float(n / e)
+    return out
+
+
+def plausible_share_count(sh: pd.DataFrame, fin: pd.DataFrame | None = None) -> tuple[float | None, object, str | None]:
+    """Latest filed share count that passes a sanity check. Returns (shares, period_end, data-flag note).
+
+    XBRL filings sometimes carry share counts in the wrong unit, in either direction: SWANCORP's Jun-2026
+    consolidated filing has 3.1e13 against 3.1e8 everywhere else, while FIVESTAR's whole history is 1e5x too large
+    and only the latest filing is right. Either would inflate market cap, P/E and every valuation ratio by orders of
+    magnitude. Primary check: net income / EPS from the same filing must agree within 2x (weighted-average shares and
+    rounding stay well inside that). Without EPS, the count must agree within SHARE_SCALE_LIMIT x with the median of
+    the filings before it."""
+    vals = sh[sh["value"].notna() & (sh["value"] > 0)]
+    if vals.empty:
+        return None, None, None
+    implied = _implied_shares(fin)
+    skipped = []
+    for i in range(len(vals) - 1, -1, -1):
+        v, d = float(vals["value"].iloc[i]), vals["period_end"].iloc[i]
+        ref, tol = implied.get(d), 2.0
+        if ref is None:
+            prior = vals["value"].iloc[max(0, i - 4):i]
+            ref = float(prior.median()) if not prior.empty else (float(vals["value"].iloc[i + 1:i + 5].median()) if i + 1 < len(vals) else None)
+            tol = SHARE_SCALE_LIMIT
+        if ref is None or pd.isna(ref) or 1 / tol <= v / ref <= tol:
+            note = f"filed share count for {', '.join(skipped)} looks mis-scaled; market cap uses {d}" if skipped else None
+            return v, d, note
+        skipped.append(str(pd.Timestamp(d).date()))
+    return None, None, "filed share counts fail the net income / EPS check; market cap not computed"
+
+
 def analyze_instrument(inst: Instrument, bars: pd.DataFrame, bench_close: pd.Series | None, fin: pd.DataFrame,
                        earnings: pd.DataFrame, snapshot: dict, cfg: dict, now: datetime | None = None) -> dict[str, Any]:
     now = now or datetime.now(timezone.utc)
@@ -85,9 +131,12 @@ def analyze_instrument(inst: Instrument, bars: pd.DataFrame, bench_close: pd.Ser
     if mcap is None and not fin.empty:
         # latest filed share count x latest close (current prices carry no retroactive split adjustment)
         sh = fin[(fin["metric"] == "shares_outstanding") & (fin["period_type"] == "Q")].sort_values("period_end")
-        if not sh.empty and pd.notna(sh["value"].iloc[-1]) and sh["value"].iloc[-1] > 0:
-            mcap = float(sh["value"].iloc[-1]) * float(last["close"])
-            mcap_source = f"filing shares ({sh['period_end'].iloc[-1]}) x close"
+        shares, period, note = plausible_share_count(sh, fin)
+        if shares is not None:
+            mcap = shares * float(last["close"])
+            mcap_source = f"filing shares ({period}) x close"
+        if note:
+            out["data_flags"].append(note)
     is_fin = fa.is_financial_industry(inst.industry)
     ratios = fa.key_ratios(fin, mcap, is_financial=is_fin) if not fin.empty else {}
     momentum = fa.latest_quarter_momentum(fin) if not fin.empty else {}
