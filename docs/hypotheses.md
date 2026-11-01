@@ -381,3 +381,56 @@ The user chose to redefine the score component to match what H5r tested. It is n
 year-on-year revenue growth** (latest quarter vs the same quarter a year earlier, within one reporting basis)
 across the universe, at weight 1.0. Previously it blended revenue YoY, net-income YoY and margin change.
 Net-income growth and margin change remain visible on company pages but no longer feed the score.
+
+---
+
+# Iteration 6 registry: portfolio simulation of the supported signals (pre-registered 2026-11-01, before any run)
+
+**Purpose:**
+- Measure what the two supported signals (H1r momentum, H5r revenue growth) deliver as **implementable portfolios**,
+  with turnover, costs and drawdowns, rather than per-period cross-sectional excess.
+- Decide whether a combined signal deserves a place in the screen.
+
+## Common specification (fixed)
+- **Universes** (both reported):
+  - **ex-100**: the independent universe of iteration 5. This is the primary universe.
+  - **N500**: all current NIFTY 500 constituents, for information.
+  - Eligibility as in the common protocol (≥ 210 bars, ADV20 ≥ ₹5 cr). Survivorship-biased, as stated.
+- **Rebalance:** every 21 sessions from the first date with ≥ 30 eligible stocks having the signal.
+  - Signals are computed at the close of the rebalance date *t*; trades execute at the **open of *t*+1**.
+  - Positions are held until the next rebalance's open.
+- **Weights:** equal weight across selected stocks; no leverage, no cash buffer. A stock without a bar on an open
+  is held at its last price until it trades.
+- **Costs:** per-side cost from `risk.py` at the trade price (≈ 0.22% per side incl. 10 bps slippage), charged on
+  traded value at every rebalance, including the initial build.
+- **NAV:** marked daily at closes. Returns are price returns (dividends not included, which is conservative for
+  all portfolios alike).
+- **Benchmarks:**
+  - **EW**: an equal-weight portfolio of all eligible stocks of the same universe, same rebalance dates and costs.
+  - **NIFTY 50** price index, for context only.
+
+## Portfolios
+| Id | Selection at each rebalance |
+|---|---|
+| P1 MOM10 | top 10% by `mom_126_21` (H1r form) |
+| P2 GROW20 | top 20% by point-in-time `rev_yoy` (H5r form; within-basis, 15:30 IST availability) |
+| P3 COMBO10 | top 10% by the mean of the two cross-sectional percentiles (both required) |
+
+## Reported metrics (per universe, full period and per split; splits as before)
+- CAGR, annualised volatility, Sharpe (rf = 0), maximum drawdown.
+- Annual one-way turnover and cost drag (%/year).
+- Monthly excess vs EW: mean, t (moving-block bootstrap CI), hit rate.
+
+## Decision rules (fixed now)
+- **P1 and P2 are reported, not re-judged.** Their signals are already supported. If either has a **negative
+  full-period net excess vs EW** on ex-100, the screen must say so prominently ("cost drag exceeds the edge").
+- **P3 COMBO10** is shown in the screen as a third list only if, on ex-100:
+  - its full-period monthly excess vs EW has t ≥ 2.0,
+  - **and** at least 2 of 3 splits are positive,
+  - **and** its full-period Sharpe exceeds both P1's and P2's.
+
+  Otherwise the screen shows the two single-signal lists only.
+- No parameter in this section is tuned after seeing results. Any variant run afterwards is labelled exploratory.
+
+## Results (iteration 6)
+*(appended after the run; the protocol above is not edited)*
