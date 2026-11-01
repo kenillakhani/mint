@@ -484,3 +484,26 @@ def run_market_history_ingest(since: date = date(2016, 6, 1), until: date | None
         con.unregister("_sc")
     stats["symbol_changes"] = len(sc)
     return stats
+
+
+def run_master_ingest(echo: Callable[[str], None] | None = None, nse: NseProvider | None = None) -> dict:
+    """Securities master: every NSE-listed equity from EQUITY_L.csv into `securities` (idempotent upsert)."""
+    from mint.storage.db import init_db
+    init_db()   # idempotent: creates the securities table on databases made before it existed
+    nse = nse or NseProvider()
+    run_id = f"master-{uuid.uuid4().hex[:8]}"
+    with connect() as con:
+        repo.start_run(con, run_id, "ingest-master", "nse")
+    try:
+        df, prov = nse.equity_master()
+    except Exception as e:
+        with connect() as con:
+            repo.finish_run(con, run_id, "failed", 0, 1, f"{type(e).__name__}: {e}")
+        raise
+    with connect() as con:
+        n = repo.upsert_securities(con, df, prov)
+        total = con.execute("SELECT count(*) FROM securities").fetchone()[0]
+        repo.finish_run(con, run_id, "ok", n, 0, f"{n} securities from {prov.source_ref}")
+    series = df["series"].value_counts().to_dict()
+    _log(echo, f"securities upserted: {n} (table now {total}); series {series}")
+    return {"run_id": run_id, "rows": n, "table_rows": total, "series": series}

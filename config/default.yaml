@@ -80,3 +80,21 @@ scoring:
     setup: 0.25
     liquidity: 0.5
     valuation: 0.25
+
+live:
+  # LiveHub (src/mint/live/): background pollers writing to data/live.duckdb (override with env MINT_LIVE_DB).
+  enabled: true          # `mint serve` starts the hub in-process (env MINT_LIVE=0 disables)
+  db: null
+  intervals_seconds:
+    filings: 30          # NSE market-wide corporate announcements
+    news: 90             # RSS headlines (each feed also has its own minimum, e.g. RBI/SEBI 10 min)
+    quotes_open: 20      # NSE index-constituent quotes during market hours (09:15-15:30 IST, Mon-Fri)
+    quotes_closed: 600
+    indices_open: 20     # NSE allIndices
+    indices_closed: 600
+    backoff_max: 600     # failure backoff doubles from the base interval up to this
+  # NSE short index names whose constituents are polled for quotes. NIFTY TOTAL MKT (~750 stocks) is the broadest
+  # broad-market index; add "NIFTY SME EMERGE" (~540 SME stocks) for more coverage at one more request per cycle.
+  quote_indices: ["NIFTY TOTAL MKT"]
+  seed_days: 30          # first start: copy this many days of filings from the main DB announcements table
+  disabled_feeds: []     # feed ids from data/providers/news.py FEEDS

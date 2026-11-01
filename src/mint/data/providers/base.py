@@ -66,3 +66,19 @@ class EodSnapshotProvider(Protocol):
 class AnnouncementProvider(Protocol):
     name: str
     def announcements(self, symbol: str, start: date, end: date) -> tuple[pd.DataFrame, Provenance]: ...
+
+
+@runtime_checkable
+class LiveMarketProvider(Protocol):
+    """Intraday market snapshots and the market-wide filings stream (LiveHub pollers)."""
+    name: str
+    def latest_announcements(self, start: date | None = None, end: date | None = None) -> tuple[pd.DataFrame, Provenance]: ...
+    def live_index(self, index_name: str) -> tuple[list[dict], dict, Provenance]: ...
+    def all_indices(self) -> tuple[list[dict], Provenance]: ...
+
+
+@runtime_checkable
+class HeadlineProvider(Protocol):
+    """News headlines (title, summary, link, time; never article bodies). Returns (NewsItem dicts, per-feed status)."""
+    name: str
+    def fetch_all(self, due_only: bool = False) -> tuple[list[dict], dict[str, dict]]: ...

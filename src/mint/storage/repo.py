@@ -211,3 +211,8 @@ def latest_analyses(con) -> list[dict]:
 def analysis_history(con, instrument_id: str, limit: int = 30) -> pd.DataFrame:
     return con.execute("SELECT as_of, computed_at, status, score FROM analysis_snapshots WHERE instrument_id = ? "
                        "ORDER BY computed_at DESC LIMIT ?", [instrument_id, limit]).df()
+
+
+def upsert_securities(con, sec: pd.DataFrame, prov: Provenance) -> int:
+    """Securities master rows (data.normalize.SECURITY_COLUMNS). Idempotent on symbol."""
+    return _upsert(con, "securities", _prov_cols(sec, prov))

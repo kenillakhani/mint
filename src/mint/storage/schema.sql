@@ -357,3 +357,16 @@ CREATE TABLE IF NOT EXISTS paper_decisions (
     recorded_at    TIMESTAMPTZ NOT NULL,
     PRIMARY KEY (decision_date, portfolio, instrument_id)
 );
+
+-- Securities master: every NSE-listed equity (EQUITY_L.csv), not just the research universe. Feeds news tagging.
+CREATE TABLE IF NOT EXISTS securities (
+    symbol        VARCHAR PRIMARY KEY,
+    name          VARCHAR NOT NULL,
+    series        VARCHAR,
+    isin          VARCHAR,
+    listing_date  DATE,
+    face_value    DOUBLE,
+    source        VARCHAR NOT NULL,
+    retrieved_at  TIMESTAMPTZ NOT NULL,
+    origin        VARCHAR NOT NULL
+);
