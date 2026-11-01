@@ -25,7 +25,7 @@ from datetime import date
 
 from defusedxml import ElementTree as SafeET
 
-PARSER_VERSION = "4"   # v2 non-quarter rejected + old bank format; v3 owners=0 -> total; v4 owners<20% of total -> total
+PARSER_VERSION = "5"   # v2 non-quarter rejected + bank format; v3/v4 owners artefacts; v5 owners + NCI = total identity
 
 # canonical metric -> XBRL local name(s); first present wins
 LINE_ITEMS: dict[str, list[str]] = {
@@ -42,6 +42,7 @@ LINE_ITEMS: dict[str, list[str]] = {
     "net_income_total": ["ProfitLossForPeriod", "ProfitLossForThePeriod"],
     "net_income_owners": ["ProfitOrLossAttributableToOwnersOfParent",
                           "ProfitLossAfterTaxesMinorityInterestAndShareOfProfitLossOfAssociates"],
+    "net_income_nci": ["ProfitOrLossAttributableToNonControllingInterests"],
     "eps_basic": ["BasicEarningsLossPerShareFromContinuingAndDiscontinuedOperations",
                   "BasicEarningsLossPerShareFromContinuingOperations"],
     "eps_diluted": ["DilutedEarningsLossPerShareFromContinuingAndDiscontinuedOperations",
@@ -156,20 +157,37 @@ def parse(content: bytes) -> ParsedResult:
 
 
 def _derive(m: dict[str, float], basis: str | None = None, warnings: list[str] | None = None) -> None:
-    """net_income: total profit for standalone filings; owners' share for consolidated ones, except when filers
-    report the owners' line as exactly 0 alongside a non-zero total (a filing artefact seen on ~170 quarters)."""
-    owners, total = m.get("net_income_owners"), m.get("net_income_total")
+    """net_income: total profit for standalone filings; owners' share for consolidated ones, validated as follows.
+
+    v5: when the non-controlling-interest (NCI) line is reported, the accounting identity owners + NCI = total
+    decides: it holds (within 1%) -> owners' share is used even when small (e.g. BAJAJFINSV, ~50% NCI); it fails ->
+    the owners' line is unreliable and total profit is used (e.g. BALKRISIND: NCI 0 but owners != total).
+    Without an NCI line the v3/v4 safeguards apply: owners exactly 0 with a non-zero total, owners below 20% of a
+    positive total, or owners above a positive total -> total profit."""
+    owners, total, nci = m.get("net_income_owners"), m.get("net_income_total"), m.get("net_income_nci")
+
+    def note(text: str) -> None:
+        if warnings is not None and text not in warnings:
+            warnings.append(text)
+
     if basis == "standalone" or owners is None:
         ni = total if total is not None else owners
+    elif nci is not None and total is not None:
+        if abs(owners + nci - total) <= 0.01 * max(abs(total), 1.0):
+            ni = owners
+        else:
+            ni = total
+            note("owners + NCI != total profit; total profit used")
     elif owners == 0 and total not in (None, 0):
         ni = total
-        if warnings is not None and "owners' profit reported as 0; total profit used" not in warnings:
-            warnings.append("owners' profit reported as 0; total profit used")
+        note("owners' profit reported as 0; total profit used")
     elif total is not None and total > 0 and 0 < owners < 0.2 * total:
         # e.g. ADANIPORTS Q1 FY26: owners 52.7 cr vs total 3,310.6 cr (minority figure in the owners field)
         ni = total
-        if warnings is not None and "owners' profit < 20% of total; total profit used" not in warnings:
-            warnings.append("owners' profit < 20% of total; total profit used")
+        note("owners' profit < 20% of total; total profit used")
+    elif total is not None and total > 0 and owners > 1.05 * total:
+        ni = total
+        note("owners' profit exceeds total profit; total profit used")
     else:
         ni = owners
     if ni is not None:

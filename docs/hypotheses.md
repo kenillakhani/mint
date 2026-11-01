@@ -331,3 +331,18 @@ timestamps for 20,005 ex-100 filings. H5r and H9a are **pending data** (ex-100 X
 
 **Consequences applied** (pre-declared): `relative_strength` → **1.0**, redefined as the 126-session return
 skipping the last 21 sessions (`mom_126_21`). H9b: no note added.
+
+### Iteration 5 addendum: data validation before H5r / H9a (2026-11-01)
+Per project rules the ex-100 filings were spot-checked against Yahoo before running the XBRL-based tests (12 random
+stocks, 115 values).
+- Net income agreed within 2% on 93% of values. Revenue differences are definitional: refiners such as OIL and
+  CHENNPETRO report revenue including excise duty.
+- **New defect:** in 21% of consolidated quarters (2,143 of 10,387) owners' profit is more than 20% away from total
+  profit. Many are genuine (BAJAJFINSV has about 50% minority interest). Others are filer errors (BALKRISIND
+  reports minority interest 0 with owners ≠ total, sometimes owners > total).
+- **Parser v5** decides with the accounting identity owners + non-controlling interest = total profit (within 1%):
+  owners' share if it holds, total profit if it fails. Without an NCI line, the v3/v4 safeguards apply plus
+  "owners above a positive total → total".
+- All filings, NIFTY 100 and ex-100, are re-parsed from cache with v5 **before** H5r and H9a run.
+- **Iteration-4 caveat:** the iteration-4 run (H5–H8) used parser v4, which still contained some of these owners
+  errors. Its recorded results stand as run; a v5 re-run would be a new, labelled run.

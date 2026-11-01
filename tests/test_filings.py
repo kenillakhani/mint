@@ -272,6 +272,26 @@ def test_features_never_compare_across_basis():
     assert not ev.duplicated(["instrument_id", "event_date"]).any()
 
 
+@pytest.mark.parametrize("owners,nci,total,expected", [
+    (27.9, 25.4, 53.3, 27.9),     # BAJAJFINSV-like: identity holds -> owners' share, even at ~50%
+    (73.4, 0.0, 288.3, 288.3),    # BALKRISIND Q1 FY26: NCI 0 but owners != total -> total
+    (628.6, 0.0, 450.8, 450.8),   # owners above total with NCI 0 -> total
+    (-4.0, -13.0, -17.0, -4.0),   # losses, identity holds -> owners
+])
+def test_owners_validated_by_nci_identity(owners, nci, total, expected):
+    m = {"net_income_owners": owners, "net_income_nci": nci, "net_income_total": total}
+    w = []
+    xr._derive(m, "consolidated", w)
+    assert m["net_income"] == pytest.approx(expected)
+    assert bool(w) == (expected != owners)
+
+
+def test_owners_above_total_without_nci_uses_total():
+    m = {"net_income_owners": 628.6, "net_income_total": 450.8}
+    xr._derive(m, "consolidated", [])
+    assert m["net_income"] == 450.8
+
+
 def test_owners_profit_implausibly_small_uses_total():
     m = {"net_income_owners": 52.7, "net_income_total": 3310.6}
     w = []
