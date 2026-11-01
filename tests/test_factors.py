@@ -1,6 +1,8 @@
 """Hypothesis panel engine: causality, return mechanics, sign correctness on planted effects, event timing,
 pre-registered selection and verdict rules."""
 
+from datetime import date
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -144,3 +146,101 @@ def test_hypotheses_page_renders(db):
     assert set(run["results"]) == set(factors.registry())
     page = c.get("/hypotheses")
     assert page.status_code == 200 and "Pre-registered protocol" in page.text and run["run_id"] in page.text
+
+
+# ---------------------------------------------------------------- iteration 5 mechanics
+def size_universe(n_inst=60, n_days=600, seed=4):
+    """Planted SIZE effect only: illiquid (low-volume) stocks drift up faster. No other signal exists."""
+    rng = np.random.default_rng(seed)
+    out = {}
+    for i in range(n_inst):
+        vol = 2e6 * (1 + i)                         # liquidity rises with i
+        mu = 0.0015 * (1 - i / n_inst)              # less liquid -> higher drift
+        closes = 100 * np.exp(np.cumsum(mu + rng.normal(0, 0.01, n_days)))
+        out[f"NSE:S{i:02d}"] = synth.bars_from_closes(closes, volume=vol, spread=0.01, start="2023-01-02")
+    return out
+
+
+def test_liquidity_matched_control_removes_a_pure_size_effect():
+    panel = factors.build_panel(size_universe(), 0)
+    panel.f["small"] = -panel["adv60"]   # a "signal" that is nothing but smallness
+    plain = factors.run_ranking(panel, factors.RankingConfig("u", "small", 0.2), NO_COST, BOUNDS, min_universe=30)
+    matched = factors.run_ranking(panel, factors.RankingConfig("m", "small", 0.2, control="liquidity"), NO_COST, BOUNDS,
+                                  min_universe=30)
+    assert plain["splits"]["all"]["t_stat"] > 3          # universe control mistakes size for signal
+    assert abs(matched["splits"]["all"]["mean_excess_pct"]) < plain["splits"]["all"]["mean_excess_pct"] / 3
+
+
+def test_liquidity_controls_are_bucket_means():
+    panel = factors.build_panel(size_universe(n_inst=20), 0)
+    t = 400
+    rets = pd.Series(np.arange(20, dtype=float), index=panel.ids)
+    ctrl = factors.liquidity_controls(panel, t, rets)
+    liq = panel["adv60"].iloc[t]
+    bucket = pd.qcut(liq.rank(method="first"), 5, labels=False)
+    for iid in panel.ids:
+        assert ctrl[iid] == pytest.approx(rets[bucket[bucket == bucket[iid]].index].mean())
+
+
+def test_excluded_instruments_are_never_eligible():
+    bars = universe(n_inst=35)
+    panel = factors.build_panel(bars, 0, exclude_ids={"NSE:S00", "NSE:S01"})
+    assert not panel.eligible["NSE:S00"].any() and panel.eligible["NSE:S02"].any()
+    res = factors.run_ranking(panel, factors.RankingConfig("m", "mom_126_0", 0.2), NO_COST, BOUNDS, min_universe=30)
+    assert res["splits"]["all"]["n"] > 0
+
+
+def _gap_panel():
+    bars = {"NSE:A": synth.bars_from_closes(np.linspace(100, 120, 300), start="2024-01-01")}
+    return factors.build_panel(bars, 0)
+
+
+@pytest.mark.parametrize("hour,minute,offset", [(8, 30, 0), (12, 0, 1), (21, 40, 1)])
+def test_gap_reaction_session_depends_on_dissemination_time(hour, minute, offset):
+    panel = _gap_panel()
+    d = panel.dates[250]
+    t = pd.Timestamp(d.date()).tz_localize("Asia/Kolkata") + pd.Timedelta(hours=hour, minutes=minute)
+    ev = factors.gap_events(panel, pd.DataFrame({"instrument_id": ["NSE:A"], "period_end": [date(2024, 9, 30)],
+                                                 "disseminated_at": [t]}))
+    r = ev.iloc[0]
+    assert r["reaction_i"] == 250 + offset and r["entry_i"] == r["reaction_i"] + 1
+    o, c = panel["open"]["NSE:A"].iloc[r["reaction_i"]], panel["close"]["NSE:A"].iloc[r["reaction_i"] - 1]
+    assert r["surprise_pct"] == pytest.approx((o / c - 1) * 100)
+
+
+def test_gap_events_use_earliest_filing_of_the_quarter():
+    panel = _gap_panel()
+    t1 = pd.Timestamp(panel.dates[200].date()).tz_localize("Asia/Kolkata") + pd.Timedelta(hours=20)
+    t2 = t1 + pd.Timedelta(days=3)
+    f = pd.DataFrame({"instrument_id": ["NSE:A", "NSE:A"], "period_end": [date(2024, 6, 30)] * 2,
+                      "disseminated_at": [t2, t1]})
+    ev = factors.gap_events(panel, f)
+    assert len(ev) == 1 and ev.iloc[0]["reaction_i"] == 201
+
+
+def test_negative_side_selection():
+    panel = factors.build_panel(universe(n_inst=35), 0)
+    ev = pd.DataFrame([{"instrument_id": "NSE:S00", "event_date": panel.dates[400], "entry_i": 402, "surprise_pct": -8.0},
+                       {"instrument_id": "NSE:S01", "event_date": panel.dates[400], "entry_i": 402, "surprise_pct": 8.0}])
+    neg = factors.run_event(panel, ev, factors.EventConfig("n", 5, 21, side="neg"), NO_COST, BOUNDS)
+    pos = factors.run_event(panel, ev, factors.EventConfig("p", 5, 21, side="pos"), NO_COST, BOUNDS)
+    assert neg["events"] == 1 and pos["events"] == 1
+
+
+@pytest.mark.parametrize("means,t,expected", [
+    ((0.5, 0.3, 0.2, -0.1), 2.5, "supported"), ((0.5, 0.3, -0.2, -0.1), 2.5, "inconclusive"),
+    ((0.5, 0.3, 0.2, 0.1), 1.2, "inconclusive"), ((-0.1, 0.3, 0.2, 0.1), 2.5, "not supported"),
+])
+def test_confirmatory_verdict(means, t, expected):
+    a, tr, va, te = means
+    res = {"splits": {"all": {"n": 80, "mean_excess_pct": a, "t_stat": t}, "train": {"mean_excess_pct": tr},
+                      "validation": {"mean_excess_pct": va}, "test": {"mean_excess_pct": te}}}
+    assert factors.verdict_confirmatory(res) == expected
+
+
+def test_registry_iteration5_matches_preregistration():
+    reg = factors.registry_iteration5()
+    assert {k: len(v) for k, v in reg.items()} == {"H1r_momentum_confirm": 1, "H5r_fundamental_momentum_confirm": 1,
+                                                   "H9a_negative_sue_reversal": 2, "H9b_negative_gap_reversal": 2}
+    assert reg["H1r_momentum_confirm"][0].feature == "mom_126_21" and reg["H1r_momentum_confirm"][0].top_fraction == 0.1
+    assert all(c.control == "liquidity" for v in reg.values() for c in v)

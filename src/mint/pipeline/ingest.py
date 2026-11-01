@@ -211,7 +211,8 @@ FILED_TO_CANONICAL = {"revenue": "revenue", "operating_income": "operating_incom
 
 
 def run_results_ingest(index_name: str | None = None, since: date = date(2017, 4, 1), symbols: list[str] | None = None,
-                       echo: Callable[[str], None] | None = print) -> dict:
+                       echo: Callable[[str], None] | None = print, lists_only: bool = False,
+                       exclude_index: str | None = None) -> dict:
     """NSE quarterly results XBRL -> filings / filed_financials / filed_segments, plus `financials` rows with
     source='nse_xbrl' and available_at = exchange dissemination time (true point-in-time)."""
     from mint.data import xbrl_results
@@ -224,8 +225,11 @@ def run_results_ingest(index_name: str | None = None, since: date = date(2017, 4
         insts = repo.instruments(con, index_name)
         done = {r[0] for r in con.execute("SELECT filing_id FROM filings WHERE status = 'parsed' AND parser_version = ?",
                                           [xbrl_results.PARSER_VERSION]).fetchall()}
+        known = {r[0] for r in con.execute("SELECT filing_id FROM filings").fetchall()}
+        excluded = {i.instrument_id for i in repo.instruments(con, exclude_index)} if exclude_index else set()
     if symbols:
         insts = [i for i in insts if i.symbol in set(symbols)]
+    insts = [i for i in insts if i.instrument_id not in excluded]
     stats = {"instruments": len(insts), "filings_parsed": 0, "filings_skipped_cached": 0, "filings_failed": 0,
              "bank_format": 0, "failures": []}
     for n, inst in enumerate(insts, 1):
@@ -235,6 +239,14 @@ def run_results_ingest(index_name: str | None = None, since: date = date(2017, 4
             stats["failures"].append(f"{inst.symbol} list: {type(e).__name__}: {str(e)[:120]}")
             continue
         cands = xbrl_results.candidates_by_basis(rows, since)
+        if lists_only:
+            # record every filing's metadata and dissemination time (status 'listed'); XBRL is fetched later
+            new = [f for opts in cands.values() for f in opts if f["filing_id"] not in known]
+            if new:
+                _store_listed(inst.instrument_id, new)
+            stats["filings_listed"] = stats.get("filings_listed", 0) + len(new)
+            _log(echo, f"[{n}/{len(insts)}] {inst.symbol}: {len(new)} filings listed")
+            continue
         cons_parsed: set = set()
         for (period_end, basis), options in cands.items():
             if any(o["filing_id"] in done for o in options):
@@ -270,6 +282,16 @@ def run_results_ingest(index_name: str | None = None, since: date = date(2017, 4
         repo.finish_run(con, run_id, "ok" if not stats["failures"] else "partial", stats["filings_parsed"],
                         stats["filings_failed"] + len(stats["failures"]), "\n".join(stats["failures"][:50]))
     return stats
+
+
+def _store_listed(iid: str, filings: list[dict]) -> None:
+    from mint.data import xbrl_results
+    now = datetime.now(timezone.utc)
+    with connect() as con:
+        con.executemany("INSERT OR IGNORE INTO filings VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        [(f["filing_id"], iid, f["source"], f["period_start"], f["period_end"], f["basis"], f["audited"],
+                          f["disseminated_at"], f["xbrl_url"], "listed", xbrl_results.PARSER_VERSION, None, now, "live")
+                         for f in filings])
 
 
 def _store_filing(iid: str, f: dict, parsed, status: str, warnings: list[str], write_financials: bool = True) -> None:

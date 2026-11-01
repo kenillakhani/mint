@@ -49,11 +49,14 @@ def ingest_earnings(index: Optional[str] = None, limit: int = 60) -> None:
 
 @app.command("ingest-results")
 def ingest_results(index: Optional[str] = None, since: str = "2017-04-01",
-                   symbols: Optional[str] = typer.Option(None, help="Comma-separated NSE symbols")) -> None:
+                   symbols: Optional[str] = typer.Option(None, help="Comma-separated NSE symbols"),
+                   lists_only: bool = typer.Option(False, help="Only record filing metadata + dissemination times"),
+                   exclude_index: Optional[str] = typer.Option(None, help="Skip members of this index")) -> None:
     """NSE quarterly results XBRL (point-in-time, exchange dissemination timestamps). First run ~1 h for 100 stocks."""
     from datetime import date as _date
     from mint.pipeline.ingest import run_results_ingest
-    st = run_results_ingest(index, _date.fromisoformat(since), symbols.split(",") if symbols else None, echo=typer.echo)
+    st = run_results_ingest(index, _date.fromisoformat(since), symbols.split(",") if symbols else None, echo=typer.echo,
+                            lists_only=lists_only, exclude_index=exclude_index)
     typer.echo({k: v for k, v in st.items() if k != "failures"})
     for f in st["failures"][:20]:
         typer.echo(f"  ! {f}")

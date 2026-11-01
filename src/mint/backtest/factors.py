@@ -55,10 +55,14 @@ def _features(bars: pd.DataFrame) -> pd.DataFrame:
         for S in (0, 21):
             out[f"mom_{L}_{S}"] = c.shift(S) / c.shift(S + L) - 1
     out["near_high"] = c / ind["high_252"]
+    out["adv60"] = ind["traded_value"].rolling(60, min_periods=60).mean()   # size proxy for matched controls
     return out
 
 
-def build_panel(bars_by_id: dict[str, pd.DataFrame], min_adv_inr: float, min_bars: int = 210) -> Panel:
+def build_panel(bars_by_id: dict[str, pd.DataFrame], min_adv_inr: float, min_bars: int = 210,
+                exclude_ids: set[str] | None = None) -> Panel:
+    """exclude_ids: instruments kept in the panel (prices) but never eligible (e.g. the NIFTY 100 when testing on
+    the independent ex-100 universe)."""
     feats = {iid: _features(b) for iid, b in bars_by_id.items() if len(b) >= min_bars}
     ids = sorted(feats)
     dates = pd.DatetimeIndex(sorted(set().union(*[set(f.index) for f in feats.values()]))) if feats else pd.DatetimeIndex([])
@@ -66,7 +70,23 @@ def build_panel(bars_by_id: dict[str, pd.DataFrame], min_adv_inr: float, min_bar
     f = {c: pd.DataFrame({iid: feats[iid][c] for iid in ids}).reindex(dates) for c in cols}
     eligible = ((f["bars"] >= min_bars) & f["sma200"].notna() & f["atr"].notna() & (f["adv20"] >= min_adv_inr)) \
         if feats else pd.DataFrame()
-    return Panel(dates, ids, f, eligible.fillna(False).astype(bool) if feats else eligible)
+    if feats:
+        eligible = eligible.fillna(False).astype(bool)
+        for iid in exclude_ids or ():
+            if iid in eligible.columns:
+                eligible[iid] = False
+    return Panel(dates, ids, f, eligible)
+
+
+def liquidity_controls(panel: Panel, t: int, rets: pd.Series) -> pd.Series:
+    """Per-instrument control return: equal-weight mean return of the instrument's quintile of 60-session average
+    traded value among the given (eligible) stocks on decision date t. Stocks without adv60 are dropped."""
+    liq = panel["adv60"].iloc[t].reindex(rets.index).dropna()
+    if len(liq) < 10:
+        return pd.Series(dtype=float)
+    bucket = pd.qcut(liq.rank(method="first"), 5, labels=False)
+    means = rets[liq.index].groupby(bucket).mean()
+    return bucket.map(means).astype(float)
 
 
 # ---------------------------------------------------------------- fixed-horizon returns
@@ -142,6 +162,7 @@ class RankingConfig:
     boolean_feature: str | None = None
     hold: int = 21
     rebalance: int = 21
+    control: str = "universe"     # universe (equal-weight eligible) | liquidity (matched liquidity quintile)
 
 
 def run_ranking(panel: Panel, cfg: RankingConfig, costs: CostModel, bounds: dict, min_universe: int = 30) -> dict:
@@ -156,6 +177,14 @@ def run_ranking(panel: Panel, cfg: RankingConfig, costs: CostModel, bounds: dict
         if len(pool) < min_universe:
             continue
         r = rets[pool]
+        if cfg.control == "liquidity":
+            ctrl = liquidity_controls(panel, t, r)
+            if len(ctrl) < min_universe:
+                continue
+            r = r[ctrl.index]
+            pool = list(ctrl.index)
+        else:
+            ctrl = pd.Series(float(r.mean()), index=r.index)
         control = float(r.mean())
         if cfg.boolean_feature:
             mask = panel[cfg.boolean_feature].iloc[t][pool] > 0.5
@@ -167,11 +196,13 @@ def run_ranking(panel: Panel, cfg: RankingConfig, costs: CostModel, bounds: dict
             k = max(1, int(round(len(sig) * cfg.top_fraction)))
             chosen = r[sig.sort_values(ascending=False).index[:k]]
             q = pd.qcut(sig.rank(method="first"), 5, labels=False)
-            quint.append({"date": panel.dates[t], **{f"Q{b + 1}": float(r[q[q == b].index].mean() - control) for b in range(5)}})
+            quint.append({"date": panel.dates[t], **{f"Q{b + 1}": float((r - ctrl)[q[q == b].index].mean()) for b in range(5)}})
         if chosen.empty:
             continue
-        rows.append({"date": panel.dates[t], "selected": float(chosen.mean()), "control": control,
-                     "excess": float(chosen.mean()) - control, "n_selected": int(len(chosen)), "n_universe": len(pool)})
+        matched = float(ctrl[chosen.index].mean())
+        rows.append({"date": panel.dates[t], "selected": float(chosen.mean()), "control": matched,
+                     "excess": float((chosen - ctrl[chosen.index]).mean()), "n_selected": int(len(chosen)),
+                     "n_universe": len(pool)})
     per = pd.DataFrame(rows)
     return _summarise(per, pd.DataFrame(quint), bounds, periods_per_year=252 / cfg.rebalance)
 
@@ -205,7 +236,8 @@ class EventConfig:
     name: str
     min_surprise_pct: float
     hold: int
-    side: str = "long"            # long: surprise >= k ; short_check: surprise <= -k (reported only)
+    side: str = "long"            # long|pos: surprise >= k ; short_check|neg: surprise <= -k
+    control: str = "universe"     # universe | liquidity
 
 
 def earnings_entries(panel: Panel, earnings: dict[str, pd.DataFrame], dedup_days: int = 5) -> pd.DataFrame:
@@ -237,21 +269,27 @@ def run_event(panel: Panel, events: pd.DataFrame, cfg: EventConfig, costs: CostM
     cache = {} if cache is None else cache
     rows = []
     for r in events.itertuples():
-        hit = r.surprise_pct >= cfg.min_surprise_pct if cfg.side == "long" else r.surprise_pct <= -cfg.min_surprise_pct
+        positive = cfg.side in ("long", "pos")
+        hit = r.surprise_pct >= cfg.min_surprise_pct if positive else r.surprise_pct <= -cfg.min_surprise_pct
         if not hit:
             continue
         decision_i = r.entry_i - 1
         if not panel.eligible.iloc[decision_i].get(r.instrument_id, False):
             continue
-        key = (r.entry_i, cfg.hold)
+        key = (r.entry_i, cfg.hold, cfg.control)
         if key not in cache:
             rets = horizon_returns(panel, r.entry_i, cfg.hold, costs)
             elig = panel.eligible.iloc[decision_i]
-            pool = [i for i in rets.index if elig.get(i, False)]
-            cache[key] = (rets, float(rets[pool].mean()) if pool else math.nan)
-        rets, control = cache[key]
-        if r.instrument_id not in rets.index or math.isnan(control):
+            pool = rets[[i for i in rets.index if elig.get(i, False)]]
+            if cfg.control == "liquidity":
+                ctrl = liquidity_controls(panel, decision_i, pool)
+            else:
+                ctrl = pd.Series(float(pool.mean()) if len(pool) else math.nan, index=pool.index)
+            cache[key] = (rets, ctrl)
+        rets, ctrl = cache[key]
+        if r.instrument_id not in rets.index or r.instrument_id not in ctrl.index or math.isnan(ctrl[r.instrument_id]):
             continue
+        control = float(ctrl[r.instrument_id])
         sel = float(rets[r.instrument_id])
         rows.append({"date": r.event_date, "selected": sel, "control": control, "excess": sel - control,
                      "instrument_id": r.instrument_id, "surprise_pct": r.surprise_pct})
@@ -277,7 +315,7 @@ def run_event_rows(panel: Panel, events: pd.DataFrame, hold: int, costs: CostMod
         decision_i = r.entry_i - 1
         if not panel.eligible.iloc[decision_i].get(r.instrument_id, False):
             continue
-        key = (r.entry_i, hold)
+        key = (r.entry_i, hold, "rows-universe")
         if key not in cache:
             rets = horizon_returns(panel, r.entry_i, hold, costs)
             elig = panel.eligible.iloc[decision_i]
@@ -299,7 +337,62 @@ def registry_iteration4() -> dict[str, list]:
     return {"H5_fundamental_momentum": h5, "H6_sue_drift": h6, "H7_profitability": h7, "H8_value": h8}
 
 
-REGISTRIES = {"iteration3": lambda: registry(), "iteration4": lambda: registry_iteration4()}
+def registry_iteration5() -> dict[str, list]:
+    """Mirrors the iteration-5 section of docs/hypotheses.md (pre-registered in commit 712f140)."""
+    return {
+        "H1r_momentum_confirm": [RankingConfig("L126_S21_top10", "mom_126_21", 0.1, control="liquidity")],
+        "H5r_fundamental_momentum_confirm": [RankingConfig("rev_yoy", "rev_yoy", 0.2, control="liquidity")],
+        "H9a_negative_sue_reversal": [EventConfig(f"k{k:g}", k, 21, side="neg", control="liquidity") for k in (1.0, 2.0)],
+        "H9b_negative_gap_reversal": [EventConfig(f"x{x:g}", x, 21, side="neg", control="liquidity") for x in (3.0, 6.0)],
+    }
+
+
+CONFIRMATORY = {"H1r_momentum_confirm", "H5r_fundamental_momentum_confirm"}
+
+
+def verdict_confirmatory(res: dict) -> str:
+    """Pre-registered (iteration 5): supported = full-period mean > 0 with t >= 2 and >= 2 of 3 splits positive;
+    inconclusive = full-period mean > 0 with t < 2; otherwise not supported."""
+    a = res["splits"].get("all", {})
+    if not a.get("n") or (a.get("mean_excess_pct") or 0) <= 0:
+        return "not supported"
+    positive = sum(1 for s in SPLITS if (res["splits"].get(s, {}).get("mean_excess_pct") or -1) > 0)
+    if (a.get("t_stat") or 0) >= 2.0 and positive >= 2:
+        return "supported"
+    return "inconclusive"
+
+
+def gap_events(panel: Panel, filings: pd.DataFrame) -> pd.DataFrame:
+    """H9b: one event per (instrument, quarter) at the earliest dissemination across that quarter's filings.
+    Reaction session R = first session whose 09:15 IST open is after the dissemination time; gap = open(R) /
+    close(R-1) - 1 (in %, stored as surprise_pct); entry at the open of R+1."""
+    rows = []
+    if filings is None or filings.empty:
+        return pd.DataFrame(rows)
+    f = filings.copy()
+    f["d"] = pd.to_datetime(f["disseminated_at"], utc=True).dt.tz_convert(IST)
+    first = f.sort_values("d").drop_duplicates(["instrument_id", "period_end"])
+    cal = panel.dates
+    for r in first.itertuples():
+        if r.instrument_id not in panel.ids:
+            continue
+        day = pd.Timestamp(r.d.date())
+        i = cal.searchsorted(day, side="left")
+        before_open = r.d.hour < 9 or (r.d.hour == 9 and r.d.minute < 15)
+        if not (i < len(cal) and cal[i] == day and before_open):
+            i = cal.searchsorted(day, side="right")
+        if i < 1 or i + 1 >= len(cal):
+            continue
+        o, c_prev = panel["open"][r.instrument_id].iloc[i], panel["close"][r.instrument_id].iloc[i - 1]
+        if pd.isna(o) or pd.isna(c_prev) or c_prev <= 0:
+            continue
+        rows.append({"instrument_id": r.instrument_id, "event_date": day, "entry_i": int(i + 1),
+                     "surprise_pct": float((o / c_prev - 1) * 100), "reaction_i": int(i)})
+    return pd.DataFrame(rows)
+
+
+REGISTRIES = {"iteration3": lambda: registry(), "iteration4": lambda: registry_iteration4(),
+              "iteration5": lambda: registry_iteration5()}
 
 
 def registry() -> dict[str, list]:
