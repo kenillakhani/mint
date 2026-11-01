@@ -34,6 +34,9 @@ class Evidence(BaseModel):
     ref: str | None = None
     summary: str | None = None
     retrieved_at: datetime | None = None
+    # per-source assessment, so an edge's confidence/importance can be recomputed when one source is withdrawn
+    confidence: float | None = None
+    importance: float | None = None
 
 
 class Relationship(BaseModel):
@@ -56,8 +59,25 @@ class Relationship(BaseModel):
 
 
 def upsert_entity(con, entity_id: str, entity_type: str, name: str, attrs: dict | None = None) -> None:
+    """Insert or update. Attrs are merged into existing ones (given keys win), so keys written by other jobs
+    (e.g. `aliases`, `graph_builds` from the company-graph pipeline) survive a re-seed from instruments."""
+    row = con.execute("SELECT attrs, created_at FROM entities WHERE entity_id = ?", [entity_id]).fetchone()
+    merged = {**(json.loads(row[0]) if row and row[0] else {}), **(attrs or {})}
     con.execute("INSERT OR REPLACE INTO entities VALUES (?, ?, ?, ?, ?)",
-                [entity_id, entity_type, name, json.dumps(attrs or {}), datetime.now(timezone.utc)])
+                [entity_id, entity_type, name, json.dumps(merged), row[1] if row else datetime.now(timezone.utc)])
+
+
+def ensure_entity(con, entity_id: str, entity_type: str, name: str, attrs: dict | None = None) -> bool:
+    """Create the entity only if absent (never renames or retypes an existing one). Returns True if created."""
+    if con.execute("SELECT 1 FROM entities WHERE entity_id = ?", [entity_id]).fetchone():
+        return False
+    upsert_entity(con, entity_id, entity_type, name, attrs)
+    return True
+
+
+def entity_attrs(con, entity_id: str) -> dict:
+    row = con.execute("SELECT attrs FROM entities WHERE entity_id = ?", [entity_id]).fetchone()
+    return json.loads(row[0]) if row and row[0] else {}
 
 
 def add_relationship(con, rel: Relationship) -> str:
@@ -70,6 +90,80 @@ def add_relationship(con, rel: Relationship) -> str:
          rel.importance, rel.horizon, rel.segment, rel.conditions,
          json.dumps([e.model_dump(mode="json") for e in rel.evidence]), rel.created_by, created, now])
     return rel.rel_id
+
+
+def _write_rel(con, rel_id: str, r: dict, evidence: list[dict], created_at) -> None:
+    con.execute(
+        "INSERT OR REPLACE INTO relationships VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [rel_id, r["src_id"], r["dst_id"], r["rel_type"], r["impact_direction"], r["status"], r["confidence"],
+         r["importance"], r["horizon"], r["segment"], r["conditions"], json.dumps(evidence), r["created_by"],
+         created_at, datetime.now(timezone.utc)])
+
+
+def _max_or(values, default):
+    vals = [v for v in values if v is not None]
+    return max(vals) if vals else default
+
+
+def merge_relationship(con, rel: Relationship) -> str:
+    """Like add_relationship, but when the same (src, dst, rel_type, created_by) edge exists, merge instead of
+    replacing: evidence lists are unioned (an entry with the same `ref` is replaced by the new one), confidence and
+    importance become the max over the evidence, a conflicting impact direction becomes 'mixed'. The number of
+    distinct evidence refs is the edge's corroboration (e.g. two independent company-graph builds)."""
+    new_ev = [e.model_dump(mode="json") for e in rel.evidence]
+    row = con.execute("SELECT impact_direction, segment, evidence, created_at, confidence, importance, conditions, "
+                      "horizon FROM relationships WHERE rel_id = ?", [rel.rel_id]).fetchone()
+    if row is None:
+        add_relationship(con, rel)
+        return rel.rel_id
+    old_dir, old_seg, old_ev_json, created_at, old_conf, old_imp, old_cond, old_hor = row
+    refs = {e.get("ref") for e in new_ev}
+    evidence = [e for e in json.loads(old_ev_json or "[]") if e.get("ref") not in refs] + new_ev
+    direction = old_dir if old_dir == rel.impact_direction else (
+        rel.impact_direction if old_dir in (None, "unknown") else old_dir if rel.impact_direction == "unknown"
+        else "mixed")
+    _write_rel(con, rel.rel_id, {
+        "src_id": rel.src_id, "dst_id": rel.dst_id, "rel_type": rel.rel_type, "impact_direction": direction,
+        "status": rel.status,
+        "confidence": _max_or([e.get("confidence") for e in evidence], max(rel.confidence, old_conf or 0)),
+        "importance": _max_or([e.get("importance") for e in evidence], _max_or([rel.importance, old_imp], None)),
+        "horizon": old_hor or rel.horizon, "segment": old_seg or rel.segment,
+        "conditions": old_cond or rel.conditions, "created_by": rel.created_by}, evidence, created_at)
+    return rel.rel_id
+
+
+def remove_evidence(con, ref: str, created_by_like: str) -> dict:
+    """Withdraw every evidence entry with this `ref` from edges whose created_by matches the LIKE pattern.
+    Edges left without evidence are deleted; others get confidence/importance recomputed from what remains."""
+    rows = con.execute("SELECT * FROM relationships WHERE created_by LIKE ? AND evidence IS NOT NULL",
+                       [created_by_like]).df().to_dict("records")
+    removed = updated = 0
+    for r in rows:
+        ev = json.loads(r["evidence"] or "[]")
+        keep = [e for e in ev if e.get("ref") != ref]
+        if len(keep) == len(ev):
+            continue
+        if not keep:
+            con.execute("DELETE FROM relationships WHERE rel_id = ?", [r["rel_id"]])
+            removed += 1
+            continue
+        r["confidence"] = _max_or([e.get("confidence") for e in keep], r["confidence"])
+        r["importance"] = _max_or([e.get("importance") for e in keep], None if pd.isna(r["importance"])
+                                  else r["importance"])
+        r = {k: (None if not isinstance(v, (list, dict)) and pd.isna(v) else v) for k, v in r.items()}
+        _write_rel(con, r["rel_id"], r, keep, r["created_at"])
+        updated += 1
+    return {"deleted": removed, "updated": updated}
+
+
+def prune_orphan_orgs(con) -> int:
+    """Delete AI-created `org:` entities that no edge references any more (e.g. after a rebuild renamed a unit)."""
+    n = con.execute("SELECT count(*) FROM entities e WHERE entity_id LIKE 'org:%' AND NOT EXISTS (SELECT 1 FROM "
+                    "relationships r WHERE r.src_id = e.entity_id OR r.dst_id = e.entity_id)").fetchone()[0]
+    if n:
+        con.execute("DELETE FROM entities WHERE entity_id LIKE 'org:%' AND entity_id NOT IN (SELECT src_id FROM "
+                    "relationships UNION SELECT dst_id FROM relationships)")
+    return n
 
 
 def industry_entity_id(industry: str) -> str:

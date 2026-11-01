@@ -71,6 +71,49 @@ def ingest_market(since: str = "2016-06-01", workers: int = 4) -> None:
     typer.echo(run_market_history_ingest(_date.fromisoformat(since), workers=workers, echo=typer.echo))
 
 
+@app.command("ingest-master")
+def ingest_master() -> None:
+    """Securities master: every NSE-listed equity (EQUITY_L.csv) into `securities` (used for news tagging)."""
+    from mint.pipeline.ingest import run_master_ingest
+    typer.echo(run_master_ingest(echo=typer.echo))
+
+
+@app.command()
+def live(once: bool = typer.Option(False, "--once", help="One poll cycle, print counts, exit"),
+         verbose: bool = typer.Option(False, "--verbose", "-v", help="Print each new headline")) -> None:
+    """Live data hub: NSE filings, news headlines, quotes and indices into data/live.duckdb (Ctrl-C to stop)."""
+    import logging
+    from mint.live.hub import LiveHub
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    hub = LiveHub()
+    if once:
+        for name, res in hub.poll_once().items():
+            feeds = res.pop("feeds", None)
+            typer.echo(f"{name:<8} {res}")
+            for fid, st in (feeds or {}).items():
+                typer.echo(f"    {fid:<18} {'ok' if st.get('ok') else 'FAIL'} items={st.get('items')}"
+                           + (f" error={st.get('error')}" if st.get("error") else ""))
+        typer.echo(f"store: {hub.store.counts()}  market_open={hub.is_market_open()} status={hub.status()['market_status']}")
+        return
+    q = hub.subscribe()
+    hub.start()
+    typer.echo(f"live hub running ({hub.store.path}); Ctrl-C to stop")
+    try:
+        while True:
+            ev = q.get()
+            if ev["type"] == "news":
+                typer.echo(f"news +{len(ev['items'])}")
+                if verbose:
+                    for it in ev["items"]:
+                        typer.echo(f"  [{it['source']}] {it['title'][:110]} {it['symbols'] or ''}")
+            elif ev["type"] in ("quotes", "indices"):
+                typer.echo(f"{ev['type']} {ev.get('count')} as of {ev.get('as_of')}")
+    except KeyboardInterrupt:
+        pass
+    finally:
+        hub.stop()
+
+
 @app.command()
 def analyze(index: Optional[str] = None) -> None:
     """Compute technicals, fundamentals, setups and scores for the universe."""
@@ -286,6 +329,21 @@ def hypotheses_show(registry: str = "iteration5") -> None:
     if run is None:
         raise typer.BadParameter(f"no run for {registry}")
     _print_run(run)
+
+
+@app.command("graph-build")
+def graph_build(symbols: Optional[str] = typer.Option(None, help="Comma-separated NSE symbols"),
+                index: Optional[str] = typer.Option(None, help="Only members of this index, e.g. 'NIFTY 100'"),
+                limit: Optional[int] = typer.Option(None, help="First N by market cap"),
+                workers: int = typer.Option(3, help="Parallel AI calls (writes stay serial)"),
+                force: bool = typer.Option(False, help="Rebuild companies already built with this task version"),
+                dry_run: bool = typer.Option(False, help="Show what would be built; no AI calls"),
+                all_: bool = typer.Option(False, "--all", help="Allow a run over the whole universe")) -> None:
+    """Company ecosystem graph: AI-proposed suppliers/customers/competitors as hypothesis edges (~$0.05/company)."""
+    if not (symbols or index or limit or all_):
+        raise typer.BadParameter("pass --symbols, --index, --limit N or --all (each company is one AI call)")
+    from mint.pipeline.company_graph import build_batch
+    build_batch(symbols.split(",") if symbols else None, index, limit, workers, force, dry_run, echo=typer.echo)
 
 
 @app.command()

@@ -78,6 +78,67 @@ def _check_citations(out: ThesisReview, inputs: dict) -> list[str]:
     return [f"cited unknown fact ids: {', '.join(bad)}"] if bad else []
 
 
+
+# ---------------------------------------------------------------- company_graph
+UnitKind = Literal["subsidiary", "division", "jv", "brand"]
+CounterpartyKind = Literal["listed", "private", "foreign", "government", "psu_unlisted"]
+EcoRelation = Literal["supplier", "customer", "competitor", "partner", "lessor", "lender", "distributor", "contractor",
+                      "technology_provider", "logistics", "substitute", "jv_partner", "investor", "investee"]
+
+
+class BusinessUnit(BaseModel):
+    name: str = Field(description="Name of the subsidiary / division / JV / brand as the market knows it")
+    kind: UnitKind
+    nse_symbol: str | None = Field(None, description="NSE symbol only if this unit is itself separately listed on NSE")
+    description: str = Field(description="One line: what the unit does")
+
+
+class EcosystemLink(BaseModel):
+    unit: str = Field(description="The focus company's name, or the exact name of one of its listed units")
+    counterparty: str = Field(description="Full legal or commonly used name of the other company / body")
+    counterparty_symbol: str | None = Field(None, description="NSE symbol if listed on NSE and you are sure; else null")
+    counterparty_kind: CounterpartyKind
+    relation: EcoRelation = Field(description="What the counterparty is TO the focus (e.g. supplier = it supplies the focus)")
+    what: str = Field(description="Short noun phrase: what flows, e.g. 'telecom towers', 'fibre backhaul'")
+    sign: Literal["positive", "negative", "mixed"] = Field(
+        description="Does a business up-move of the focus help (positive) or hurt (negative) the counterparty")
+    importance: Literal["core", "significant", "minor"]
+    confidence: Literal["high", "medium", "low"]
+    rationale: str = Field(description="One sentence: the business mechanism")
+
+
+class CompanyGraph(BaseModel):
+    aliases: list[str] = Field(description="Brand and short names the market uses for the company")
+    units: list[BusinessUnit]
+    links: list[EcosystemLink]
+    data_gaps: list[str]
+
+
+_MIN_LINKS = 3
+_PLACEHOLDERS = {"", "x", "-", "n/a", "na", "none", "tbd", "placeholder", "unknown"}
+
+
+def _norm(text: str) -> str:
+    words = "".join(c if c.isalnum() else " " for c in (text or "").lower()).split()
+    return " ".join(w for w in words if w not in {"ltd", "limited", "the", "pvt", "private"})
+
+
+def _check_company_graph(out: CompanyGraph, inputs: dict) -> list[str]:
+    """Reject degenerate outputs (observed in the v1 pilot: a single self-referencing placeholder link)."""
+    problems = []
+    focus = _norm(inputs.get("company_name", ""))
+    placeholders = [l.counterparty for l in out.links
+                    if l.what.strip().lower() in _PLACEHOLDERS or len(l.rationale.strip()) < 10
+                    or l.counterparty.strip().lower() in _PLACEHOLDERS]
+    if placeholders:
+        problems.append(f"placeholder links: {', '.join(placeholders[:5])}")
+    if focus and any(_norm(l.counterparty) == focus for l in out.links):
+        problems.append("focus company listed as its own counterparty")
+    if len(out.links) < _MIN_LINKS:
+        problems.append(f"only {len(out.links)} links (< {_MIN_LINKS}): likely truncated or degenerate output")
+    return problems
+
+
 @dataclass(frozen=True)
 class AITask:
     name: str
@@ -99,4 +160,5 @@ class AITask:
 TASKS: dict[str, AITask] = {
     "event_impact": AITask("event_impact", "v1", EventImpact),
     "thesis_review": AITask("thesis_review", "v2", ThesisReview, _check_citations),
+    "company_graph": AITask("company_graph", "v2", CompanyGraph, _check_company_graph),
 }
