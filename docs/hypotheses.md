@@ -346,3 +346,32 @@ stocks, 115 values).
 - All filings, NIFTY 100 and ex-100, are re-parsed from cache with v5 **before** H5r and H9a run.
 - **Iteration-4 caveat:** the iteration-4 run (H5–H8) used parser v4, which still contained some of these owners
   errors. Its recorded results stand as run; a v5 re-run would be a new, labelled run.
+
+### Run `hy-20261101T150808-5b47e9` (registry `712f140` with addendum `186e54f`; parser v5), 2026-11-01: XBRL-based tests
+**Data:** 25,023 parsed filings (parser v5) for 479 stocks. 358 ex-100 stocks have ≥ 8 quarters (gate: 200).
+9,284 SUE events and 13,489 gap events. H1r and H9b reproduce the earlier price-based run exactly.
+
+**H5r fundamental momentum (confirmatory, `rev_yoy` top 20%, liquidity-matched): SUPPORTED**
+
+| | n | Mean excess / month | 95% CI | t |
+|---|---|---|---|---|
+| Full period | 87 | **+0.65%** | [+0.19, +1.03] | **2.90** |
+| Train | 46 | +0.72% | [−0.04, +1.32] | 1.96 |
+| Validation | 21 | +0.48% | [+0.07, +1.30] | 1.26 |
+| Test | 20 | +0.68% | [−0.04, +1.40] | 2.18 |
+
+- **Quintiles:** Q1 −0.30, Q2 −0.04, Q3 +0.04, Q4 +0.30, Q5 +0.65 (monotone).
+- **NIFTY 100 reference** (`hy-20261101T094711-182e1b`): +0.52% (t 1.66). The **sign agrees**. Revenue is
+  unaffected by the parser v5 change.
+
+**H9a negative-SUE reversal: NOT SUPPORTED** (chosen `k1`; train −0.13%, validation +0.30%, test +0.32%; all
+|t| < 0.6).
+- The positive-SUE side is also flat (−0.08%, n 2,093).
+- **The iteration-4 NIFTY 100 reversal did not replicate on independent stocks.** This is the reason new patterns
+  are only accepted after a separate test.
+
+**Consequences applied** (pre-declared): `fundamental_momentum` → **1.0**.
+- **Open point:** the live component blends revenue YoY, net-income YoY and margin change, and only revenue YoY was
+  tested. The rule sets only the weight. Redefining the component to the tested form is a user decision.
+
+H9a and H9b: no note added.

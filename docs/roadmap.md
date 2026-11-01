@@ -41,19 +41,27 @@ iteration with what was actually learned.
 - **Not done:** bank metrics (NIM, GNPA, CASA), balance sheet and cash flow from filings, shareholding pattern,
   segment→industry graph edges.
 
-## Next: iteration 5, power and new hypotheses on independent data (recommended)
-**Why:**
-- Four rounds of honest tests on 100 large caps found no robust edge.
-- NIFTY 100 is small (low power) and survivorship-biased.
-- Iteration 4 surfaced a pattern (post-results gap reversal) that needs independent data before it can count.
+## Iteration 5: independent-universe tests (done, 2026-11-01)
+- **NIFTY 500 data:** prices (10 years) and NSE results XBRL for 479 stocks (25,023 filings).
+  - Parser v5 validates owners' profit with the owners + NCI = total identity.
+  - Ingest: parallel prefetch with a shared rate limit (4 req/s), a 403/429 circuit breaker, stored-list reuse, and
+    one DB connection per instrument (about 10× faster re-parse).
+- **Registry** (pre-registered `712f140`), tested on the **ex-100 universe** with **liquidity-matched controls**:
+  - **H1r momentum (126d, skip 21d): supported**, +1.54%/month, t 4.31, all splits positive.
+    `relative_strength` → 1.0, redefined to the tested form.
+  - **H5r revenue growth: supported**, +0.65%/month, t 2.90, all splits positive. `fundamental_momentum` → 1.0.
+  - **H9a / H9b post-results reversals: not supported.** The iteration-4 reversal did not replicate.
+  - **New candidate:** post-results gap-up continuation (+3.98%, t 3.48), awaiting its own test.
 
-**Plan:**
-- **Universe:** NIFTY 500 prices plus results filings (about 5× the stocks; mid caps). Snapshot constituents on
-  every ingest.
-- **New pre-registered registry:**
-  - H9, post-results gap reversal: tested on stocks **outside** the NIFTY 100 and on quarters after 2026-11-01.
-  - Re-test H1 momentum and H5 fundamental momentum on the broader universe.
-- **Wider controls:** size-matched controls, so mid-cap effects are not mistaken for signal.
+## Next: iteration 6 (recommended), make the validated signals usable, then monitoring
+- **User decision:** redefine `fundamental_momentum` to revenue YoY only (the tested form)?
+- **Universe:** extend the live research universe from NIFTY 100 to NIFTY 500, where the two signals were proven.
+  This needs filings-first fundamentals for 500 stocks (done) plus Yahoo market caps.
+- **Momentum and growth screen:** a ranked list of top-decile momentum and top-quintile revenue growth, with
+  evidence links and a monthly rebalance calendar.
+- **Portfolio-level simulation** of the two supported signals (concurrent positions, costs, turnover, drawdown)
+  before any real-money use.
+- **Pre-register gap-up continuation**, to be tested on quarters disseminated after 2026-11-01 (forward data).
 
 ## Then: company-level exposure for discovery
 - Map company segments (from filings) to industries and themes. AI-proposed edges carry the filing as evidence

@@ -1,6 +1,6 @@
 [project]
 name = "mint"
-version = "0.4.0"
+version = "0.5.0"
 description = "Market INTelligence terminal: local-first research and swing-trading decision support for Indian equities"
 requires-python = ">=3.12,<3.14"
 dependencies = [

@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.5.0: iteration 5 (2026-11-01)
+
+### Added
+- **NIFTY 500 data:** prices (499 of 501) and NSE results XBRL for 479 stocks.
+- **Ingest:**
+  - `--lists-only` filing timestamps; `--exclude-index`; `--workers`
+  - shared thread-safe rate limiter; 403/429 circuit breaker; reuse of stored filing lists
+  - configurable NSE request rates (archive 4 req/s, by user decision)
+- **Iteration-5 registry** (pre-registered `712f140`, addendum `186e54f`):
+  - ex-100 universe exclusion; liquidity-matched controls
+  - post-results gap events; confirmatory verdict rule
+  - NIFTY 100 sign-agreement check
+  - `mint hypotheses-show`
+- **Momentum measure** `mom_126_21`: the "Mom 6-1" column; the score's relative-strength component.
+- **Tests:** 21 new (183 total), including a planted pure-size effect that the liquidity-matched control removes,
+  the shared rate limit, the circuit breaker, and the NCI identity.
+
+### Changed
+- `relative_strength` → 1.0 (126-day momentum skipping 21 days); `fundamental_momentum` → 1.0. Both by
+  pre-declared rules.
+- **Parser v5:** owners' profit validated by the owners + NCI = total identity (1,623 filings corrected).
+- **Results ingest:** one DB connection per instrument and bulk inserts.
+
+### Findings
+- **Supported on 400 independent stocks** (liquidity-matched, all splits positive):
+  - momentum: +1.54%/month, t 4.31
+  - revenue growth: +0.65%/month, t 2.90
+- **Not supported:** the post-results reversals. The NIFTY 100 SUE reversal did not replicate.
+- **New candidate:** post-results gap-up continuation.
+
 ## 0.4.0: iteration 4 (2026-11-01)
 
 ### Added

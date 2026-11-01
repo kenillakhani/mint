@@ -8,9 +8,10 @@ with a transparent score, links companies through a provenance-tracked relations
 
 > Research and decision support only. No orders are placed. A good reward/risk ratio or score is not evidence of
 > positive expected value. The v1 setup rules **were backtested over 10 years and showed no edge** over same-date
-> random controls (`docs/strategies.md`); treat their plans as risk definitions, not signals. Pre-registered factor
-> tests (`docs/hypotheses.md`) found momentum inconclusive and seven others unsupported; the composite score is
-> therefore labelled an **unvalidated ranking**.
+> random controls (`docs/strategies.md`); treat their plans as risk definitions, not signals. Of 12 pre-registered
+> factor tests (`docs/hypotheses.md`), two held up on an independent 400-stock universe with liquidity-matched
+> controls: **6-month momentum (skip 1 month)** and **revenue growth**. They now carry the score's full weights.
+> Past results do not guarantee future returns, and the universe is survivorship-biased.
 
 ## Quick start
 
@@ -25,7 +26,7 @@ Other commands: `mint backtest` (event-study of the setup rules, ≈20 s), `mint
 `mint discover "<event text>" [--source URL]`, `mint research KOTAKBANK`.
 AI commands need a logged-in Claude Code CLI (`claude auth`); everything else works without it.
 
-## What works today (iterations 1–4)
+## What works today (iterations 1–5)
 
 | Capability | Status |
 |---|---|
@@ -46,7 +47,8 @@ AI commands need a logged-in Claude Code CLI (`claude auth`); everything else wo
 | Pre-registered hypothesis tests (momentum, 52w high, post-earnings drift, trend) with a panel engine, `/hypotheses` UI; score weights set from the evidence | working (iteration 3) |
 | Point-in-time quarterly results from NSE XBRL (both eras, both bases, exchange timestamps), segment revenue mix, filings-first fundamentals with Yahoo reconciliation | working (iteration 4) |
 | Pre-registered tests of the fundamental score components (H5–H8); evidence-driven weights; "unvalidated ranking" label | working (iteration 4) |
-| Portfolio-level simulation, alerts/scheduling, bank metrics and balance sheet from XBRL, shareholding, news RSS, segment→industry graph edges | **not yet** — see roadmap |
+| NIFTY 500 prices + results XBRL; independent-universe tests with liquidity-matched controls; momentum and revenue-growth supported | working (iteration 5) |
+| Portfolio-level simulation, NIFTY 500 live analysis, alerts/scheduling, bank metrics and balance sheet from XBRL, shareholding, news RSS, segment→industry graph edges | **not yet** — see roadmap |
 
 ## Documentation
 - `docs/research.md` — ecosystem survey, Bloomberg workflow analysis, component verdicts

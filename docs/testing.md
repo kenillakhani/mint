@@ -1,7 +1,7 @@
 # Testing and validation
 
 ```bash
-.venv/bin/pytest -q            # offline suite (no network), about 28 s: 162 tests as of iteration 4
+.venv/bin/pytest -q            # offline suite (no network), about 30 s: 183 tests as of iteration 5
 .venv/bin/pytest -q -m live    # NSE archive, Yahoo, and a real `claude -p` structured-output call (~$0.03)
 UPDATE_GOLDEN=1 .venv/bin/pytest tests/test_scenarios.py   # deliberate re-baseline after reviewing a behaviour change
 ```

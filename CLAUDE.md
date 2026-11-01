@@ -14,7 +14,8 @@ Decision support only: **no order execution** unless the user explicitly authori
   `mint discover "<event text>"`, `mint research SYM` (the last two call `claude -p`, ~15 s, ~$0.03).
 - `mint backtest [--entry signal_close] [--max-hold N] [--cost-free] [--no-save]` → `/backtests` (≈20 s).
 - `mint ingest-earnings` (≈20y EPS history) · `mint ingest-results` (NSE results XBRL, point-in-time; ~1 h first run,
-  cached after) · `mint hypotheses --registry iteration3|iteration4` → `/hypotheses`.
+  cached after; `--workers 4 --exclude-index "NIFTY 100"`; run long jobs with `nohup` so they survive the session)
+  · `mint hypotheses --registry iteration3|iteration4|iteration5`, `mint hypotheses-show` → `/hypotheses`.
 - Tests: `.venv/bin/pytest -q`; golden re-baseline only deliberately: `UPDATE_GOLDEN=1 pytest tests/test_scenarios.py`.
 
 ## Architecture (modular monolith, `src/mint/`) — details in docs/architecture.md
