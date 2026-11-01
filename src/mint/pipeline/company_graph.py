@@ -185,7 +185,16 @@ def select_focus(con, symbols: list[str] | None, index: str | None, limit: int |
             [index]).fetchall()]
     else:
         ids = [r[0] for r in con.execute(mcap_sql.format(where="")).fetchall()]
+    # NSE lists temporary "DUMMY<SYMBOL>" instruments in index files around demergers; they are not companies
+    dummies = [i for i in ids if is_dummy_instrument(i)]
+    if dummies:
+        notes.append(f"skipping demerger placeholder instruments (not companies): {', '.join(d[4:] for d in dummies)}")
+        ids = [i for i in ids if not is_dummy_instrument(i)]
     return (ids[:limit] if limit else ids), notes
+
+
+def is_dummy_instrument(instrument_id: str) -> bool:
+    return instrument_id.split(":", 1)[-1].upper().startswith("DUMMY")
 
 
 def build_batch(symbols: list[str] | None = None, index: str | None = None, limit: int | None = None,

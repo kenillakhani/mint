@@ -31,7 +31,16 @@
 - `graph.query.impact` keeps the shallowest signed path per node (first-order effects dominate).
 - `ai.service.run_task` can run without holding a DuckDB connection during the AI call.
 
+### Data
+- **Ecosystems for the whole NIFTY 500:** 500 of 500 companies mapped, 9,443 edges (competes_with 3,141,
+  subsidiary_of 2,633, supplies 1,707, partners_with 832, invests_in 575, ...); 99% of listed counterparties resolved
+  to NSE ids. Total AI cost about $21.5 across the NIFTY 100, NIFTY 500 and retry runs.
+
 ### Fixed
+- **Graph build lost companies:** placeholder rows the model writes to "remove" a link made post-validation reject
+  the whole output (now dropped at write time; rejected only below 3 usable links), and paid results were lost when
+  the DuckDB lock was busy for over 5 s (busy opens now retry with backoff; graph writes wait 180 s). The 12 failed
+  companies were rebuilt with zero errors. NSE demerger placeholders (`DUMMYHEG`) are skipped and hidden.
 - **Mis-scaled XBRL share counts** inflated market cap and P/E by 1e5 (SWANCORP: one bad filing; FIVESTAR: the whole
   history bad, latest right). Share counts are now checked against net income / EPS from the same filing.
 

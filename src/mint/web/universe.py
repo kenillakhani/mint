@@ -135,7 +135,8 @@ def build_rows(con) -> dict:
     deg = _degrees(con)
     rows = []
     equities = _equities(con)
-    for sym in sorted({x for x in st if equities is None or x in equities} | set(analyses)):
+    syms = {x for x in st if equities is None or x in equities} | set(analyses)
+    for sym in sorted(x for x in syms if not x.startswith("DUMMY")):  # NSE demerger placeholders, not companies
         a, m = analyses.get(sym) or {}, st.get(sym) or {}
         p, t = a.get("price") or {}, a.get("technicals") or {}
         f = a.get("fundamentals") or {}

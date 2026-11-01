@@ -72,12 +72,12 @@ iteration with what was actually learned.
 ## Iteration 8: the terminal (done, 2026-11-01)
 - Rewrote the product surface: React terminal (Markets, full-market Screener, Company, ecosystem Graph canvas,
   live News, Watchlist) after the Kailasio design system; research pages kept under `/lab` (ADR 0011).
-- Company ecosystem graph from the `company_graph` AI task, resolved to NSE ids (ADR 0009). Pilot plus NIFTY 100
-  built; edges are hypotheses with corroboration counts, not verified facts.
+- Company ecosystem graph from the `company_graph` AI task, resolved to NSE ids (ADR 0009). All 500 NIFTY 500
+  companies built (9,443 edges, ~$21.5); edges are hypotheses with corroboration counts, not verified facts.
 - Live layer: NSE filings, 14 RSS feeds with ticker tagging, live quotes (751) and indices (139) streamed to the UI
   (ADR 0010).
 - Found and fixed mis-scaled XBRL share counts (net income / EPS identity check).
-- **Next for the terminal:** build ecosystems for the rest of the NIFTY 500; source-verify core edges from annual
+- **Next for the terminal:** source-verify core edges from annual
   reports and order-win filings (promote hypothesis → verified only with a document); alias cleanup in the graph
   (noisy group names); intraday charts.
 

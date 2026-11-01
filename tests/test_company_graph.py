@@ -432,6 +432,17 @@ def test_placeholder_rows_are_dropped_not_fatal(db):
     assert "Hindustan Coca-Cola Beverages Private Limited" not in names
 
 
+def test_demerger_dummy_instruments_are_not_built(db, cfg):
+    from mint.core.models import Instrument, Provenance
+    from mint.storage import repo
+    prov = Provenance(source="t", retrieved_at=datetime.now(timezone.utc))
+    insts = [Instrument(instrument_id=f"NSE:{s}", exchange="NSE", symbol=s, name=s, industry="X") for s in ("HEG", "DUMMYHEG")]
+    with connect() as con:
+        repo.upsert_instruments(con, insts, prov, index_name="NIFTY 500")
+        ids, notes = cg.select_focus(con, None, "NIFTY 500", None)
+    assert ids == ["NSE:HEG"] and "DUMMYHEG" in notes[0]
+
+
 def test_connect_waits_out_a_busy_database(db, monkeypatch):
     import duckdb
     from mint.storage import db as dbmod
