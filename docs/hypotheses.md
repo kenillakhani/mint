@@ -434,3 +434,37 @@ Net-income growth and margin change remain visible on company pages but no longe
 
 ## Results (iteration 6)
 *(appended after the run; the protocol above is not edited)*
+
+### Run `pf-20261101T160836-5f735c` (registry `3bd7d10`, engine `60d69ea`), 2026-11-01
+- **Window:** 2019-05 to 2026-10, starting when both signals exist for ≥ 30 eligible stocks.
+- **Costs:** 0.219% buy / 0.222% sell per side.
+- **Excess** is per 21-session period vs the equal-weight (EW) portfolio of the same universe, after costs.
+
+**ex-100 (primary)**
+
+| Portfolio | CAGR | Sharpe | Max DD | Turnover/yr | Cost drag/yr | Excess vs EW / period (t) | Train / Val / Test excess |
+|---|---|---|---|---|---|---|---|
+| P1 MOM10 | 40.1% | 1.50 | 34.5% | 472% | 2.11% | +1.09% (3.26) | +0.75 / +1.37 / +1.54 |
+| P2 GROW20 | 34.2% | 1.46 | 40.5% | 302% | 1.36% | +0.70% (3.15) | +0.74 / +0.64 / +0.67 |
+| P3 COMBO10 | 43.2% | 1.60 | 39.2% | 440% | 1.97% | +1.31% (3.85) | +1.09 / +1.46 / +1.66 |
+| EW | 24.0% | 1.19 | 41.1% | | | | |
+| NIFTY 50 (price) | 10.1% | 0.64 | 38.4% | | | | |
+
+**N500 (information):**
+- Excess vs EW: P1 +0.93% (t 2.50), P2 +0.74% (t 3.50), P3 +1.13% (t 3.71).
+- EW CAGR 24.5%; NIFTY 50 10.4%.
+
+**Decisions (pre-declared rules):**
+- **COMBO10: show.** On ex-100: t 3.85 ≥ 2, all three splits positive, Sharpe 1.60 > 1.50 (P1) and > 1.46 (P2).
+- **Negative net excess:** none.
+
+**Critical caveats**
+- **Absolute returns are not credible.** The EW universe itself compounds 24%/year vs NIFTY 50's 10% over the same
+  window. Most of that gap is survivorship: today's NIFTY 500 lists the stocks that grew into it. Only the
+  **excess over EW** (which shares the bias) is evidence, and even that may be partly inflated if survivorship
+  interacts with momentum or growth.
+- **Drawdowns of 35–40%** (the 2020 crash is in the window) and **turnover of 3–5× a year** make this a
+  high-volatility, high-activity strategy. Costs are included; taxes (short-term capital gains) are not.
+- **The 2024 validation period was an exceptional mid-cap boom** (EW +63% CAGR). Test-period (2025–26) absolute
+  CAGRs were modest: P1 14.9%, P3 14.8%, EW 0.6%.
+- These are simulations on historical data. They are not a forecast or a recommendation.
