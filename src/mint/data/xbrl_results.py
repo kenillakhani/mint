@@ -25,7 +25,7 @@ from datetime import date
 
 from defusedxml import ElementTree as SafeET
 
-PARSER_VERSION = "2"   # v2: non-quarter current contexts are rejected; older bank format supported
+PARSER_VERSION = "3"   # v2: non-quarter contexts rejected, older bank format; v3: owners=0 artefact -> total
 
 # canonical metric -> XBRL local name(s); first present wins
 LINE_ITEMS: dict[str, list[str]] = {
@@ -140,8 +140,8 @@ def parse(content: bytes) -> ParsedResult:
             v = _num(facts.get(n, {}).get(q_ctx))
             if v is not None:
                 res.quarter.setdefault(metric, v)
-    _derive(res.quarter)
-    _derive(res.ytd)
+    for d in (res.quarter, res.ytd):
+        _derive(d, res.basis, res.warnings)
 
     # Segment revenue for the quarter. Context ids differ by era: "OneReportableSegmentRevenue03D" (2017-24, result in
     # a sibling "...SegmentResult03D" context) and "OneReportable3D" (integrated filings, result in the same context).
@@ -155,11 +155,20 @@ def parse(content: bytes) -> ParsedResult:
     return res
 
 
-def _derive(m: dict[str, float]) -> None:
-    owners = m.get("net_income_owners")
-    m["net_income"] = owners if owners is not None else m.get("net_income_total")
-    if m["net_income"] is None:
-        del m["net_income"]
+def _derive(m: dict[str, float], basis: str | None = None, warnings: list[str] | None = None) -> None:
+    """net_income: total profit for standalone filings; owners' share for consolidated ones, except when filers
+    report the owners' line as exactly 0 alongside a non-zero total (a filing artefact seen on ~170 quarters)."""
+    owners, total = m.get("net_income_owners"), m.get("net_income_total")
+    if basis == "standalone" or owners is None:
+        ni = total if total is not None else owners
+    elif owners == 0 and total not in (None, 0):
+        ni = total
+        if warnings is not None and "owners' profit reported as 0; total profit used" not in warnings:
+            warnings.append("owners' profit reported as 0; total profit used")
+    else:
+        ni = owners
+    if ni is not None:
+        m["net_income"] = ni
     pbt, fin = m.get("pretax_income"), m.get("finance_costs")
     if pbt is not None and fin is not None:
         m["ebit"] = pbt + fin

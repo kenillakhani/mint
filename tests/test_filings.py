@@ -60,6 +60,19 @@ def _mini_xbrl(start: str | None, end: str, bank: bool = False) -> bytes:
     return ('<xbrl xmlns="http://www.xbrl.org/2003/instance">' + "".join(facts) + "</xbrl>").encode()
 
 
+@pytest.mark.parametrize("basis,owners,total,expected", [
+    ("consolidated", 90.0, 100.0, 90.0),     # owners' share preferred
+    ("consolidated", 0.0, 100.0, 100.0),     # owners reported as 0 alongside a real total: artefact -> total
+    ("consolidated", 0.0, 0.0, 0.0),
+    ("standalone", 0.0, 100.0, 100.0),       # standalone: owners concept does not apply
+    ("consolidated", None, 100.0, 100.0),
+])
+def test_net_income_owners_vs_total(basis, owners, total, expected):
+    m = {k: v for k, v in (("net_income_owners", owners), ("net_income_total", total)) if v is not None}
+    xr._derive(m, basis, [])
+    assert m["net_income"] == expected
+
+
 def test_half_year_current_context_is_not_a_quarter():
     r = xr.parse(_mini_xbrl("2025-04-01", "2025-09-30"))
     assert not r.is_quarter and any("not a quarter" in w for w in r.warnings)
