@@ -115,3 +115,75 @@ Results are appended at the bottom without editing the protocol.
   drift. That decision is left to the user.
 - **Fundamental components** are unchanged; they are untestable until point-in-time fundamentals exist.
 - **No new components** were added, because no hypothesis was supported.
+
+---
+
+# Iteration 4 registry: fundamental components (pre-registered 2026-11-01, before any run)
+
+These tests use the **point-in-time** quarterly results parsed from NSE XBRL filings (`filings`, `filed_financials`).
+They test the score's fundamental components. The common protocol above applies (universe, eligibility, next-open
+entry, fixed horizon, costs, equal-weight eligible control, splits, train-only selection, verdict rule) with these
+additions.
+
+## Additional protocol
+- **Availability:** a quarter's figures are usable at the close of decision date *t* only if the filing's
+  exchange dissemination time is at or before **15:30 IST on *t***. Timestamps are those of the XBRL filing; the
+  results PDF is sometimes earlier, so this errs late, never early.
+- **One filing per quarter:** consolidated if the company files one, else standalone. Use the earliest
+  dissemination of that quarter; later revisions are ignored.
+- **Bank-format filings** have no revenue line in parser v1. Banks are excluded from revenue-based variants and
+  included where net income and share counts exist.
+- **Market cap at *t*** = Yahoo split-adjusted close × filing shares outstanding × the product of Yahoo split
+  ratios with ex-date after *t*. This undoes the retroactive adjustment.
+  - **Data-quality gate (fixed now):** an instrument is excluded from H8 if its latest computed market cap differs
+    from the Yahoo market-cap snapshot by more than 25%.
+- **Feature definitions** use Q, the latest quarter available at *t*, and Q−4, the same quarter a year earlier:
+  - `rev_yoy` = revenue_Q / revenue_Q−4 − 1, undefined if the base ≤ 0.
+  - `ni_yoy` = net income_Q / net income_Q−4 − 1, undefined if the base ≤ 0. Net income is owners' share when
+    reported, else total.
+  - `fm_composite` = mean of the cross-sectional percentile ranks of `rev_yoy` and `ni_yoy` on *t*. Both are
+    required.
+  - `sue_Q` = (NI_Q − NI_Q−4) / standard deviation of the previous up-to-8 seasonal differences
+    (NI_q − NI_q−4). At least 4 are required; undefined if the deviation is 0.
+  - `ttm_op_margin` = Σ operating income / Σ revenue over the 4 consecutive latest quarters (gaps make it
+    undefined). Operating income is defined in `data/xbrl_results.py`.
+  - `ttm_net_margin` = Σ net income / Σ revenue over the same 4 quarters.
+  - `earnings_yield` = TTM net income / market cap. Negative values stay in the ranking, so they rank low.
+  - `sales_yield` = TTM revenue / market cap.
+
+## H5: fundamental momentum (validates the score's `fundamental_momentum`)
+- **Signal:** rank on the chosen variable; select the top 20%. Rebalance every 21 sessions, *H* = 21.
+- **Grid (3):** variable ∈ {`rev_yoy`, `ni_yoy`, `fm_composite`}.
+
+## H6: earnings drift after actual-earnings surprises (SUE, true timestamps)
+- **Literature:** Bernard & Thomas (1989), with actual reported earnings instead of the consensus used in H3.
+- **Event:** a results filing.
+- **Entry:** the open of the first session dated **after** the dissemination date (conservative for pre-open and
+  intraday filings). Select if `sue` ≥ `k`.
+- **Grid (4):** `k` ∈ {1.0, 2.0}, *H* ∈ {21, 42}.
+- **Also reported, not used for selection:** `sue` ≤ −`k`.
+
+## H7: profitability (a partial test of `fundamental_quality`; margins only, no balance sheet)
+- **Signal:** top 20% by the chosen margin. Rebalance every 21 sessions, *H* = 21.
+- **Grid (2):** variable ∈ {`ttm_op_margin`, `ttm_net_margin`}.
+
+## H8: value (validates the score's `valuation`)
+- **Signal:** top 20% by the chosen yield. Rebalance every 21 sessions, *H* = 21.
+- **Grid (2):** variable ∈ {`earnings_yield`, `sales_yield`}.
+
+Total: 11 configurations.
+
+## Pre-declared consequences (`config scoring.weights`)
+| Component | Supported or inconclusive | Not supported |
+|---|---|---|
+| `fundamental_momentum` (H5) | keep 1.0 | → 0.25 |
+| `fundamental_quality` (H7, partial) | keep 1.0 | → 0.5 (balance-sheet parts untested) |
+| `valuation` (H8) | keep 0.5 | → 0.25 |
+| H6 | if supported, add a component `earnings_sue` at weight 0.5 computed from filings; otherwise nothing | |
+
+- The consensus `earnings_surprise` weight stays the user's decision, whatever H6 shows.
+- If every fundamental component ends up below 1.0, the composite is mostly liquidity and coverage. The UI must
+  then label the score "unvalidated ranking" rather than imply evidence.
+
+## Results (iteration 4)
+*(appended after the run; the protocol above is not edited)*
