@@ -14,13 +14,16 @@
   Excess = selected minus equal-weight eligible universe, same dates, same costs, next-open entry, fixed holding period.
   Universe: today's {{ run.index }} (survivorship-biased). Run {{ run.run_id }} · splits train ≤ {{ run.bounds.train_end }} · validation ≤ {{ run.bounds.validation_end }} · test after ·
   panel {{ run.panel.sessions }} sessions × {{ run.panel.instruments }} stocks · {{ run.panel.earnings_events }} events.
+  {% if run.diagnostics and run.diagnostics.universe %}<br>Universe: <b>{{ run.diagnostics.universe }}</b> ({{ run.diagnostics.excluded }} excluded) · controls matched on liquidity quintile ·
+  ex-100 stocks with point-in-time fundamentals: {{ run.diagnostics.ex100_with_fundamentals }}.{% endif %}
   {% if run.diagnostics %}<br>Point-in-time fundamentals: {{ run.diagnostics.instruments_with_filings }} stocks with parsed NSE filings, {{ run.diagnostics.quarters }} quarters;
   market-cap gate excluded {{ run.diagnostics.mcap_gate_excluded|length }} from H8{% if run.diagnostics.mcap_gate_excluded %} ({{ run.diagnostics.mcap_gate_excluded.keys()|join(', ') }}){% endif %}.{% endif %}
 </div>
 {% for name, h in run.results.items() %}
 <div class="panel" style="margin-bottom:12px">
-  <h3>{{ name|replace('_', ' ') }} <small>chosen on train: <b>{{ h.chosen }}</b> · verdict
-    <span class="tag {{ 'qualifying' if h.verdict == 'supported' else 'below_threshold' if h.verdict == 'inconclusive' else 'incomplete' }}">{{ h.verdict }}</span></small></h3>
+  <h3>{{ name|replace('_', ' ') }} <small>{% if h.verdict_rule == 'confirmatory' %}confirmatory (fixed config){% else %}chosen on train{% endif %}: <b>{{ h.chosen or '–' }}</b> · verdict
+    <span class="tag {{ 'qualifying' if h.verdict == 'supported' else 'below_threshold' if h.verdict in ('inconclusive', 'pending data') else 'incomplete' }}">{{ h.verdict }}</span></small></h3>
+  {% if not h.configs %}<div class="body note">{{ h.note or 'No results.' }}</div>{% else %}
   <div class="grid g2" style="grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr)">
     <div class="scroll"><table>
       <thead><tr><th>Config</th><th class="n">Train n</th><th class="n">Excess</th><th>95% CI</th><th class="n">t</th>
@@ -34,14 +37,19 @@
       </tr>{% endfor %}
     </table>
     {% set ch = (h.configs|selectattr('config', 'equalto', h.chosen)|first) %}
+    {% if h.verdict_rule == 'confirmatory' %}{% set a = ch.splits.get('all') or {} %}<div class="note" style="padding:4px 7px">
+      Full period: excess {{ r(a.mean_excess_pct) }}% [{{ r((a.ci95_pct or [none])[0]) }}, {{ r((a.ci95_pct or [none, none])[1]) }}], t {{ r(a.t_stat) }}, n {{ a.n }}.
+      {% set ref = h.nifty100_reference or {} %}{% if ref.available %}NIFTY 100 reference ({{ ref.run_id }}): {{ r(ref.mean_excess_pct) }}% (t {{ r(ref.t_stat) }}) — sign {{ 'agrees' if ref.sign_agrees else 'disagrees' }}.{% endif %}</div>{% endif %}
     {% set q = (ch.splits.get('all') or {}).get('quintile_excess_pct') or h.get('surprise_quintiles_pct') %}
     {% if q %}<div class="note" style="padding:4px 7px">Quintiles of the signal, mean excess % (all splits; monotone rise = consistent ranking):
       {% for k, v in q.items() %}<span class="mono {{ v|cls }}" style="margin-left:8px">{{ k }} {{ r(v) }}</span>{% endfor %}</div>{% endif %}
     {% if h.negative_surprise_check and h.negative_surprise_check.splits.get('all') %}{% set n = h.negative_surprise_check.splits.get('all') %}<div class="note" style="padding:4px 7px">
       Negative-surprise check ({{ h.negative_surprise_check.config }}, surprise ≤ −k): n {{ n.n }}, excess {{ r(n.mean_excess_pct) }}% [{{ r(n.ci95_pct[0]) }}, {{ r(n.ci95_pct[1]) }}].</div>{% endif %}
+    {% if h.opposite_side_check and h.opposite_side_check.splits.get('all') %}{% set n = h.opposite_side_check.splits.get('all') %}<div class="note" style="padding:4px 7px">
+      Opposite side ({{ h.opposite_side_check.config }}, value ≥ +k): n {{ n.n }}, excess {{ r(n.mean_excess_pct) }}% [{{ r(n.ci95_pct[0]) }}, {{ r(n.ci95_pct[1]) }}].</div>{% endif %}
     </div>
     <div><div id="c_{{ name }}" style="height:200px"></div><div class="note" style="padding:0 7px">Cumulative excess % of the chosen config (train → validation → test).</div></div>
-  </div>
+  </div>{% endif %}
 </div>
 {% endfor %}
 {% endfor %}

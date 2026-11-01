@@ -261,7 +261,9 @@ def hypotheses_page(request: Request):
     curves = {}
     for run in runs:
         for name, h in run["results"].items():
-            ch = next(c for c in h["configs"] if c["config"] == h["chosen"])
+            ch = next((c for c in h["configs"] if c["config"] == h["chosen"]), None)
+            if ch is None:
+                continue
             per = pd.DataFrame(ch.get("periods") or [])
             if not per.empty:
                 # event studies have many observations per date: average per date, then cumulate
