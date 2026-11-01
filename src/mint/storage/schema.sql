@@ -292,3 +292,11 @@ CREATE TABLE IF NOT EXISTS filed_segments (
     disseminated_at  TIMESTAMPTZ NOT NULL,
     PRIMARY KEY (filing_id, segment)
 );
+
+-- Portfolio simulations (docs/hypotheses.md, iteration 6): one row per run, full results in payload.
+CREATE TABLE IF NOT EXISTS portfolio_runs (
+    run_id           VARCHAR PRIMARY KEY,
+    created_at       TIMESTAMPTZ NOT NULL,
+    registry_commit  VARCHAR,
+    payload          JSON NOT NULL
+);

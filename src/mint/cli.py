@@ -224,6 +224,16 @@ def _print_run(run: dict) -> None:
             typer.echo("  quintiles (all splits, excess %): " + "  ".join(f"{k} {v:+.2f}" for k, v in q.items()))
 
 
+@app.command()
+def portfolios(no_save: bool = False) -> None:
+    """Pre-registered portfolio simulation of the supported signals (docs/hypotheses.md, iteration 6)."""
+    from mint.backtest.portfolio_runner import run_portfolios
+    run = run_portfolios(echo=typer.echo, persist=not no_save)
+    typer.echo(f"\nrun {run['run_id']}  registry commit {run['registry_commit']}  costs {run['costs']}")
+    for u, res in run["universes"].items():
+        typer.echo(f"  {u}: decision {res['decision']}")
+
+
 @app.command("hypotheses-show")
 def hypotheses_show(registry: str = "iteration5") -> None:
     """Print the latest stored run of a registry."""

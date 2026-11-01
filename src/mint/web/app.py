@@ -32,7 +32,8 @@ templates = Jinja2Templates(directory=HERE / "templates")
 
 # ---------------------------------------------------------------- formatting filters
 def _bad(v) -> bool:
-    return v is None or (isinstance(v, float) and math.isnan(v))
+    from jinja2 import Undefined
+    return v is None or isinstance(v, Undefined) or (isinstance(v, float) and math.isnan(v))
 
 
 def f_num(v, d: int = 2) -> str:
@@ -272,6 +273,14 @@ def hypotheses_page(request: Request):
     return _page(request, "hypotheses.html", runs=runs, curves=curves)
 
 
+@app.get("/portfolio", response_class=HTMLResponse)
+def portfolio_page(request: Request):
+    from mint.backtest.portfolio_runner import latest_run
+    with connect(read_only=True) as con:
+        run = latest_run(con)
+    return _page(request, "portfolio.html", run=run)
+
+
 @app.get("/api/backtests/{run_id}/equity")
 def api_backtest_equity(run_id: str, setup: str, stream: str = "qualifying"):
     """Cumulative R by exit date: signal trades, and each baseline scaled by 1/samples so curves are comparable."""
@@ -297,7 +306,7 @@ def go(q: str = ""):
     """Command bar: '<SYMBOL>' opens a company; mnemonics open pages."""
     q = q.strip().upper()
     routes = {"OPP": "/opportunities", "NEWS": "/news", "N": "/news", "GRAPH": "/graph", "G": "/graph",
-              "BT": "/backtests", "BACKTEST": "/backtests", "HY": "/hypotheses", "HYP": "/hypotheses",
+              "BT": "/backtests", "BACKTEST": "/backtests", "HY": "/hypotheses", "HYP": "/hypotheses", "PF": "/portfolio", "PORT": "/portfolio",
               "DISC": "/discover", "HEALTH": "/health", "H": "/health", "": "/", "HOME": "/"}
     if q in routes:
         return RedirectResponse(routes[q], status_code=303)

@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Portfolio{% endblock %}
+{% macro r(x, d=2) %}{% if x is not defined or x is none or x != x %}–{% else %}{{ '%+.*f'|format(d, x) }}{% endif %}{% endmacro %}
+{% macro n(x, d=1) %}{% if x is not defined or x is none or x != x %}–{% else %}{{ '%.*f'|format(d, x) }}{% endif %}{% endmacro %}
+{% block body %}
+{% if not run %}<div class="panel"><div class="body note">No portfolio run yet: <code>mint portfolios</code>.</div></div>{% else %}
+<div class="disclaimer">
+  Pre-registered simulation (<code>docs/hypotheses.md</code>, iteration 6; registry commit <span class="mono">{{ run.registry_commit }}</span>). Monthly (21-session) rebalance,
+  signals at the decision-date close, trades at the next open, equal weight, per-side costs {{ '%.3f'|format(run.costs.buy_pct*100) }}% / {{ '%.3f'|format(run.costs.sell_pct*100) }}% (charges + slippage),
+  price returns only (no dividends). Universes are today's index lists (survivorship-biased). <b>Simulated history, not a forecast</b>; no live trading is implied.
+  Run {{ run.run_id }} · primary universe: {{ run.primary_universe }}.
+</div>
+{% for uname, res in run.universes.items() %}
+<div class="panel" style="margin-bottom:12px">
+  <h3>{{ 'ex-100 (independent, primary)' if uname == 'ex100' else 'NIFTY 500 (information)' }}
+    <small>COMBO10: <span class="tag {{ 'qualifying' if res.decision.combo == 'show' else 'incomplete' }}">{{ res.decision.combo }}</span>
+    {% if res.decision.negative_net_excess %} · <span class="warn">cost drag exceeds the edge: {{ res.decision.negative_net_excess|join(', ') }}</span>{% endif %}</small></h3>
+  <div class="grid g2" style="grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr)">
+    <div class="scroll"><table>
+      <thead><tr><th>Portfolio</th><th class="n">CAGR</th><th class="n">Vol</th><th class="n">Sharpe</th><th class="n">Max DD</th><th class="n">Turnover/yr</th>
+        <th class="n">Cost drag/yr</th><th class="n">Holdings</th><th>vs EW / period [95% CI]</th><th class="n">t</th><th class="n">Train</th><th class="n">Val</th><th class="n">Test</th></tr></thead>
+      {% for name in ['P1_MOM10', 'P2_GROW20', 'P3_COMBO10', 'EW', 'NIFTY50'] %}{% set p = res[name] %}{% set m = p.metrics.all %}{% set e = (p.excess_vs_ew or {}) %}
+      <tr><td class="mono">{{ name }}</td><td class="n {{ m.cagr_pct|cls }}">{{ n(m.cagr_pct) }}%</td><td class="n">{{ n(m.vol_pct) }}%</td>
+        <td class="n"><b>{{ n(m.sharpe, 2) }}</b></td><td class="n dn">−{{ n(m.max_drawdown_pct) }}%</td>
+        <td class="n">{{ n(m.turnover_one_way_pct_per_year, 0) }}%</td><td class="n">{{ n(m.cost_drag_pct_per_year, 2) }}%</td>
+        <td class="n">{{ n(p.avg_holdings, 0) if p.avg_holdings else '–' }}</td>
+        <td>{% if e.all %}<span class="{{ e.all.mean_excess_pct|cls }}">{{ r(e.all.mean_excess_pct) }}%</span> <span class="muted">[{{ r(e.all.ci95_pct[0]) }}, {{ r(e.all.ci95_pct[1]) }}]</span>{% else %}–{% endif %}</td>
+        <td class="n">{{ r(e.all.t_stat) if e.all else '–' }}</td>
+        {% for s in ['train', 'validation', 'test'] %}<td class="n {{ (e[s] or {}).mean_excess_pct|cls if e[s] else '' }}">{{ r((e[s] or {}).mean_excess_pct) if e[s] else '–' }}</td>{% endfor %}</tr>{% endfor %}
+    </table>
+    <div class="note" style="padding:4px 7px">Period CAGR by split (train / validation / test):
+      {% for name in ['P1_MOM10', 'P2_GROW20', 'P3_COMBO10', 'EW'] %}<span class="mono" style="margin-left:8px">{{ name }} {{ n(res[name].metrics.train.cagr_pct) }} / {{ n(res[name].metrics.validation.cagr_pct) }} / {{ n(res[name].metrics.test.cagr_pct) }}%</span>{% endfor %}</div>
+    </div>
+    <div><div id="nav_{{ uname }}" style="height:280px"></div><div class="note" style="padding:0 7px">Growth of 1 (weekly, log scale): amber P1 · green P2 · purple P3 · grey EW · blue NIFTY 50.</div></div>
+  </div>
+</div>
+{% endfor %}
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
+<script>
+const run = {{ run|tojson }};
+if (run) Object.entries(run.universes).forEach(([u, res]) => {
+  const el = document.getElementById('nav_' + u); if (!el) return;
+  const chart = LightweightCharts.createChart(el, { autoSize: true, layout: { background: { color: '#12161b' }, textColor: '#7d8894' },
+    grid: { vertLines: { color: '#1a1f25' }, horzLines: { color: '#1a1f25' } }, rightPriceScale: { mode: 1 } });
+  [['P1_MOM10', '#f5a623', 2], ['P2_GROW20', '#3fb950', 2], ['P3_COMBO10', '#b58cff', 2], ['EW', '#7d8894', 1], ['NIFTY50', '#58a6ff', 1]]
+    .forEach(([k, col, w]) => res[k] && chart.addLineSeries({ color: col, lineWidth: w, priceLineVisible: false }).setData(res[k].nav));
+  chart.timeScale().fitContent();
+});
+</script>
+{% endblock %}

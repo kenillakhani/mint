@@ -18,10 +18,11 @@
     <a href="/graph" class="{{ 'on' if p.startswith('/graph') }}">Graph</a>
     <a href="/backtests" class="{{ 'on' if p.startswith('/backtest') }}">Backtests</a>
     <a href="/hypotheses" class="{{ 'on' if p.startswith('/hypo') }}">Hypotheses</a>
+    <a href="/portfolio" class="{{ 'on' if p.startswith('/portf') }}">Portfolio</a>
     <a href="/health" class="{{ 'on' if p.startswith('/health') }}">Data</a>
   </nav>
   <form class="cmd" action="/go" method="get">
-    <input id="cmd" name="q" placeholder="SYMBOL ⏎  ·  OPP · NEWS · GRAPH · DISC · BT · HY · HEALTH   ( / to focus )" autocomplete="off">
+    <input id="cmd" name="q" placeholder="SYMBOL ⏎  ·  OPP · NEWS · GRAPH · DISC · BT · HY · PF · HEALTH   ( / to focus )" autocomplete="off">
   </form>
 </header>
 <main>
