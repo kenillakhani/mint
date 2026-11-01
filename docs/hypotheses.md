@@ -237,3 +237,66 @@ H6 uses one event per company and quarter: the consolidated SUE when defined, el
 **Consequences applied** (pre-declared table): `fundamental_momentum` → 0.25, `fundamental_quality` → 0.5,
 `valuation` → 0.25, and no SUE component. No component keeps a weight ≥ 1.0, so the UI now labels the composite
 an **"unvalidated ranking"**, as pre-declared.
+
+---
+
+# Iteration 5 registry: independent-universe tests (pre-registered 2026-11-01, before any NIFTY 500 data was downloaded)
+
+**Purpose:**
+- Confirm or reject the two patterns seen in earlier runs (H1 momentum, inconclusive; H5 fundamental momentum,
+  positive only after 2023).
+- Test the reversal suggested by H6, on stocks that did **not** suggest it.
+
+## Universe and controls
+- **Universe "ex-100":** current NIFTY 500 constituents minus current NIFTY 100 constituents (about 400 stocks).
+  - None of these stocks was used in iterations 1–4.
+  - It is survivorship-biased in the same way (today's lists), probably more so for mid caps: stocks that fell out
+    after declines are missing. This is stated on every report.
+- **Eligibility:** as in the common protocol (≥ 210 bars, ADV20 ≥ ₹5 cr).
+- **Liquidity-matched control** (replaces the plain equal-weight universe control in this registry):
+  - On date *t*, eligible stocks are bucketed into quintiles of 60-session average traded value (₹), a size proxy.
+  - Each selected stock is compared with the equal-weight mean return of its own bucket, same dates and costs.
+  - Period excess = mean over selected stocks of (own return − own bucket's mean).
+  - This keeps a mid/small-cap tilt from passing as signal.
+- **Timing, costs, splits:** as in the common protocol (next-open entry unless stated; train ≤ 2023-03-31,
+  validation ≤ 2024-12-31, test after).
+
+## Confirmatory re-tests (no grid: the configuration is fixed in advance)
+- **H1r momentum:** `L126_S21_top10` (the configuration chosen in iteration 3). Rebalance every 21 sessions,
+  *H* = 21.
+- **H5r fundamental momentum:** `rev_yoy` top 20% (chosen in iteration 4), point-in-time NSE filings, within-basis
+  rules from the iteration-4 addendum. Rebalance every 21 sessions, *H* = 21.
+- **Confirmatory verdict:**
+  - **Supported:** full-period mean excess > 0 with t ≥ 2.0, **and** at least 2 of the 3 splits positive.
+  - **Inconclusive:** full-period mean > 0 with t < 2.0.
+  - **Not supported:** otherwise.
+
+## New hypotheses (small grids, chosen on train, iteration-3 verdict rule)
+- **H9a post-results reversal after negative actual-earnings surprises** (from the H6 quintile pattern on
+  NIFTY 100):
+  - Event: a results filing with `sue` ≤ −`k`.
+  - Entry: the open of the first session dated after the dissemination date (the H6 timing). *H* = 21.
+  - Grid (2): `k` ∈ {1.0, 2.0}.
+  - The positive side (`sue` ≥ `k`, expected to underperform) is reported, not selected.
+- **H9b post-results gap reversal** (price-only mechanism test):
+  - Reaction session R: the first session whose open is after the results dissemination time. The time is the
+    earliest dissemination across that quarter's filings, any basis.
+  - Gap g = open(R) / close(R−1) − 1.
+  - Event: g ≤ −`x`. Entry: the open of R+1 (the gap is known only after R opens). *H* = 21.
+  - Grid (2): `x` ∈ {3%, 6%}.
+  - The positive side (g ≥ +`x`) is reported, not selected.
+
+Total: 2 confirmatory configurations + 4 new.
+
+## Pre-declared consequences
+Weights apply to the live NIFTY 100 ranking only when the ex-100 result agrees in sign with the NIFTY 100 result
+already measured: H1 full-period mean excess for `L126_S21_top10`, H5 for `rev_yoy`.
+
+| Test | Supported (and sign agrees on NIFTY 100) | Inconclusive (and sign agrees) | Otherwise |
+|---|---|---|---|
+| H1r | `relative_strength` → 1.0, and its definition changes to 126-day return skipping the last 21 sessions (the tested form) | → 0.5 (definition changes the same way) | stays 0.25 |
+| H5r | `fundamental_momentum` → 1.0 | → 0.5 | stays 0.25 |
+| H9a / H9b | a "post-results reversal" note on company pages after qualifying events, linking to the evidence. **Not** a score component | nothing | nothing |
+
+## Results (iteration 5)
+*(appended after the runs; the protocol above is not edited)*
