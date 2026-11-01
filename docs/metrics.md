@@ -5,6 +5,16 @@ The implementations are in `src/mint/analytics/`. Every metric returns a value, 
 
 ## Fundamentals (`fundamentals.py`)
 
+**Sources:**
+- Quarterly P&L comes from NSE results XBRL where available (`source=nse_xbrl`, exchange-timestamped,
+  consolidated if filed). Yahoo fills the remaining periods and metrics.
+- Overlapping values are reconciled. Differences above 2% are flagged on the company page and the filing value is
+  used.
+- From filings:
+  - operating income = profit before exceptional items and tax + finance costs − other income
+  - EBIT = PBT + finance costs
+  - net income = attributable to owners (consolidated) or total (standalone)
+
 ### Period definitions
 | Metric | Definition | Undefined when |
 |---|---|---|

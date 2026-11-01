@@ -55,6 +55,18 @@ def f_cls(v) -> str:
 templates.env.filters.update(num=f_num, pct=f_pct, cr=f_cr, cls=f_cls)
 
 
+def score_status() -> dict:
+    """Pre-declared UI rule (docs/hypotheses.md, iteration 4): when no component keeps a weight >= 1.0 after the
+    evidence-driven re-weighting, the composite is an unvalidated ranking and must be labelled as such."""
+    from mint.config import load_config
+    w = load_config()["scoring"]["weights"]
+    strong = sorted(k for k, v in w.items() if v >= 1.0)
+    return {"validated_weighting": bool(strong), "strong_components": strong}
+
+
+templates.env.globals["score_status"] = score_status
+
+
 def _analyses() -> list[dict]:
     try:
         with connect(read_only=True) as con:
@@ -133,12 +145,19 @@ def company(request: Request, symbol: str):
                               "ORDER BY ex_date DESC", [iid]).df().to_dict("records")
         fin_src = con.execute("SELECT source, basis, max(retrieved_at) AS retrieved FROM financials WHERE instrument_id = ? "
                               "GROUP BY source, basis", [iid]).df().to_dict("records")
+        segments = con.execute("""
+            SELECT s.period_end, s.basis, s.segment, s.revenue, s.disseminated_at FROM filed_segments s
+            WHERE s.instrument_id = ? AND s.period_end = (SELECT max(period_end) FROM filed_segments WHERE instrument_id = ?)
+            ORDER BY s.revenue DESC NULLS LAST""", [iid, iid]).df().to_dict("records")
+        tot = sum(x["revenue"] for x in segments if x["revenue"] and x["revenue"] > 0)
+        for x in segments:
+            x["share"] = x["revenue"] / tot * 100 if tot and x["revenue"] and x["revenue"] > 0 else None
         from mint.backtest.runner import latest_evidence
         evidence = latest_evidence(con, a["plan"]["setup"]) if a["plan"]["setup"] in ("breakout", "pullback") else None
     peers = [r for r in _analyses() if r.get("industry") == a.get("industry")]
     peers.sort(key=lambda r: -((r.get("fundamentals") or {}).get("market_cap") or 0))
     return _page(request, "company.html", a=a, news=news, hist=hist, issues=issues, rels=rels, ents=ents,
-                 actions=actions, peers=peers, fin_src=fin_src, evidence=evidence)
+                 actions=actions, peers=peers, fin_src=fin_src, evidence=evidence, segments=segments)
 
 
 @app.post("/c/{symbol}/research", response_class=HTMLResponse)

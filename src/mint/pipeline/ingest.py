@@ -234,27 +234,33 @@ def run_results_ingest(index_name: str | None = None, since: date = date(2017, 4
         except Exception as e:
             stats["failures"].append(f"{inst.symbol} list: {type(e).__name__}: {str(e)[:120]}")
             continue
-        chosen = xbrl_results.choose_filings(rows, since)
-        for f in chosen:
-            if f["filing_id"] in done:
+        cands = xbrl_results.filing_candidates(rows, since)
+        for period_end, options in cands.items():
+            if any(o["filing_id"] in done for o in options):
                 stats["filings_skipped_cached"] += 1
                 continue
-            status, warnings, parsed = "parsed", [], None
-            try:
-                parsed = xbrl_results.parse(nse.xbrl(f["xbrl_url"]))
-                warnings = parsed.warnings
-                if parsed.period_end != f["period_end"]:
-                    status = "failed"
-                    warnings.append(f"XBRL period {parsed.period_end} != listed {f['period_end']}")
-                elif not parsed.quarter:
-                    status = "failed"
-                    warnings.append("no mapped facts")
-            except Exception as e:
-                status, warnings = "failed", [f"{type(e).__name__}: {str(e)[:200]}"]
-            _store_filing(inst.instrument_id, f, parsed, status, warnings)
-            stats["filings_parsed" if status == "parsed" else "filings_failed"] += 1
-            stats["bank_format"] += int(bool(parsed and parsed.is_bank_format))
-        _log(echo, f"[{n}/{len(insts)}] {inst.symbol}: {len(chosen)} quarters since {since}")
+            for f in options:  # first candidate that parses to a verified quarter wins
+                status, warnings, parsed = "parsed", [], None
+                try:
+                    parsed = xbrl_results.parse(nse.xbrl(f["xbrl_url"]))
+                    warnings = parsed.warnings
+                    if parsed.period_end != f["period_end"]:
+                        status = "failed"
+                        warnings.append(f"XBRL period {parsed.period_end} != listed {f['period_end']}")
+                    elif not parsed.is_quarter:
+                        status = "failed"
+                        warnings.append("current context is not a verified quarter")
+                    elif not parsed.quarter:
+                        status = "failed"
+                        warnings.append("no mapped facts")
+                except Exception as e:
+                    status, warnings = "failed", [f"{type(e).__name__}: {str(e)[:200]}"]
+                _store_filing(inst.instrument_id, f, parsed, status, warnings)
+                stats["filings_parsed" if status == "parsed" else "filings_failed"] += 1
+                if status == "parsed":
+                    stats["bank_format"] += int(parsed.is_bank_format)
+                    break
+        _log(echo, f"[{n}/{len(insts)}] {inst.symbol}: {len(cands)} quarters since {since}")
     with connect() as con:
         repo.finish_run(con, run_id, "ok" if not stats["failures"] else "partial", stats["filings_parsed"],
                         stats["filings_failed"] + len(stats["failures"]), "\n".join(stats["failures"][:50]))
@@ -270,8 +276,13 @@ def _store_filing(iid: str, f: dict, parsed, status: str, warnings: list[str]) -
                     [f["filing_id"], iid, f["source"], (parsed.period_start if parsed else None) or f["period_start"],
                      f["period_end"], basis, f["audited"], f["disseminated_at"], f["xbrl_url"], status,
                      xbrl_results.PARSER_VERSION, "; ".join(warnings)[:1000] or None, now, "live"])
+        # never leave values from an earlier parse of this filing/period behind
+        con.execute("DELETE FROM filed_financials WHERE filing_id = ?", [f["filing_id"]])
+        con.execute("DELETE FROM filed_segments WHERE filing_id = ?", [f["filing_id"]])
         if status != "parsed":
             return
+        con.execute("DELETE FROM financials WHERE instrument_id = ? AND period_end = ? AND source = 'nse_xbrl'",
+                    [iid, f["period_end"]])
         rows = [(f["filing_id"], iid, f["period_end"], kind, basis, m, float(v), f["disseminated_at"])
                 for kind, d in (("Q", parsed.quarter), ("YTD", parsed.ytd)) for m, v in d.items()]
         con.executemany("INSERT OR REPLACE INTO filed_financials VALUES (?, ?, ?, ?, ?, ?, ?, ?)", rows)

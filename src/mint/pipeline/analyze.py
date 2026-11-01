@@ -73,7 +73,12 @@ def analyze_instrument(inst: Instrument, bars: pd.DataFrame, bench_close: pd.Ser
     out["technicals"]["trend"] = state
     out["technicals"]["atr_pct"] = _f(last["atr14"] / last["close"] * 100) if pd.notna(last["atr14"]) else None
 
-    # Fundamentals
+    # Fundamentals: exchange filings first, aggregator fills gaps; disagreements are surfaced
+    recon = fa.reconcile_sources(fin)
+    fin = fa.prefer_sources(fin)
+    if recon["conflicts"]:
+        out["data_flags"].append(f"NSE filings vs Yahoo differ >2% on {len(recon['conflicts'])} of {recon['compared']} "
+                                 f"quarterly values (filings used)")
     mcap = _f(snapshot.get("market_cap")) if snapshot else None
     is_fin = fa.is_financial_industry(inst.industry)
     ratios = fa.key_ratios(fin, mcap, is_financial=is_fin) if not fin.empty else {}
@@ -86,6 +91,8 @@ def analyze_instrument(inst: Instrument, bars: pd.DataFrame, bench_close: pd.Ser
         "quarters": qt.head(8).to_dict("records") if not qt.empty else [],
         "pit_coverage": _pit_coverage(fin),
         "basis": sorted(fin["basis"].unique().tolist()) if not fin.empty else [],
+        "sources": _source_mix(fin),
+        "reconciliation": recon,
     }
     if fin.empty:
         out["data_flags"].append("no fundamentals")
@@ -116,6 +123,14 @@ def analyze_instrument(inst: Instrument, bars: pd.DataFrame, bench_close: pd.Ser
     }
     out["_pe"] = ratios["pe"].value if ratios.get("pe") is not None and ratios["pe"].ok else None
     return out
+
+
+def _source_mix(fin: pd.DataFrame) -> dict:
+    """How many quarterly periods come from each source after precedence (shown on the company page)."""
+    if fin.empty or "source" not in fin.columns:
+        return {}
+    q = fin[fin["period_type"] == "Q"].drop_duplicates(["period_end", "source"])
+    return {str(k): int(v) for k, v in q["source"].value_counts().items()}
 
 
 def _pit_coverage(fin: pd.DataFrame) -> dict:

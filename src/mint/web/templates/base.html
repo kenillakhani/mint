@@ -24,7 +24,11 @@
     <input id="cmd" name="q" placeholder="SYMBOL ⏎  ·  OPP · NEWS · GRAPH · DISC · BT · HY · HEALTH   ( / to focus )" autocomplete="off">
   </form>
 </header>
-<main>{% block body %}{% endblock %}</main>
+<main>
+{% set ss = score_status() %}{% if not ss.validated_weighting %}<div class="disclaimer" style="border-left-color:var(--dn)">
+  Score = <b>unvalidated ranking</b>: no component has survived out-of-sample testing at full weight (see <a href="/hypotheses">Hypotheses</a>).
+  Use it to sort research, not as evidence.</div>{% endif %}
+{% block body %}{% endblock %}</main>
 <script>
 document.addEventListener('keydown', e => {
   if (e.key === '/' && !['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) {

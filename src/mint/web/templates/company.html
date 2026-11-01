@@ -34,7 +34,9 @@
         <dt>Next</dt><dd class="warn">{{ e.next.time[:10] if e.next else '–' }}</dd></dl>
         <div class="note">Consensus coverage for Indian stocks is thin; treat surprises as indicative.</div></div></div>
     </div>
-    <div class="panel"><h3>Quarterly results <small>{{ fin_src|map(attribute='source')|join(', ') or 'no source' }} · basis: {{ fu.basis|join(', ') or '–' }} · ₹ crore · PIT dates on {{ fu.pit_coverage.with_available_at }}/{{ fu.pit_coverage.periods }} periods</small></h3>
+    <div class="panel"><h3>Quarterly results <small>{% for src, n in (fu.sources or {}).items() %}{{ 'NSE filings (exchange-timestamped)' if src == 'nse_xbrl' else src }}: {{ n }}q{{ ' · ' if not loop.last }}{% endfor %}
+      · basis: {{ fu.basis|join(', ') or '–' }} · ₹ crore
+      {% if fu.reconciliation and fu.reconciliation.compared %}· vs Yahoo: {{ fu.reconciliation.conflicts|length }}/{{ fu.reconciliation.compared }} values differ &gt;2%{% endif %}</small></h3>
       <div class="scroll"><table>
         <thead><tr><th>Quarter end</th><th class="n">Revenue</th><th class="n">YoY</th><th class="n">QoQ</th><th class="n">Op income</th><th class="n">Op margin</th>
           <th class="n">Net income</th><th class="n">YoY</th><th class="n">Net margin</th><th class="n">EPS (dil)</th><th class="n">Unusual items</th></tr></thead>
@@ -47,6 +49,10 @@
           <td class="n muted">{{ (q.unusual_items/1e7)|num(0) if q.unusual_items is not none else '–' }}</td></tr>{% endfor %}</tbody>
       </table>{% if not fu.quarters %}<div class="body note">No quarterly data from the provider.</div>{% endif %}</div>
       <div class="note" style="padding:0 10px 6px">Growth uses the matched comparable period; "–" means the comparable is missing at source or the base is ≤ 0. Gaps are not interpolated.</div></div>
+    {% if segments %}<div class="panel"><h3>Segment revenue mix <small>as reported in the {{ segments[0].period_end }} NSE filing ({{ segments[0].basis }}) · company-defined segments</small></h3>
+      <table>{% for x in segments %}<tr><td>{{ x.segment[:60] }}</td><td style="width:140px"><div class="bar"><span style="width:{{ x.share or 0 }}%"></span></div></td>
+        <td class="n">{{ x.share|num(1) if x.share is not none else '–' }}%</td><td class="n muted">{{ (x.revenue/1e7)|num(0) if x.revenue else '–' }} cr</td></tr>{% endfor %}</table>
+      <div class="note" style="padding:0 10px 6px">Segment labels are the company's own (e.g. client verticals or product lines) — mapping them to industries is not yet automated.</div></div>{% endif %}
     <div class="panel"><h3>Peers <small>same NSE industry within universe — a broad label, not proof of business similarity</small></h3>
       <div class="scroll"><table class="sortable"><thead><tr><th>Symbol</th><th class="n">Mkt cap</th><th class="n">P/E</th><th class="n">P/B</th><th class="n">ROE</th>
         <th class="n">Op margin</th><th class="n">D/E</th><th class="n">Rev YoY</th><th class="n">3M</th><th>Trend</th><th class="n">Score</th></tr></thead>

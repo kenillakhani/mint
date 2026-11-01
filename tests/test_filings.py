@@ -49,6 +49,29 @@ def test_parser_rejects_entity_expansion():
         xr.parse(bomb)
 
 
+def _mini_xbrl(start: str | None, end: str, bank: bool = False) -> bytes:
+    facts = [f'<DateOfEndOfReportingPeriod contextRef="OneD">{end}</DateOfEndOfReportingPeriod>']
+    if start:
+        facts.append(f'<DateOfStartOfReportingPeriod contextRef="OneD">{start}</DateOfStartOfReportingPeriod>')
+    if bank:
+        facts += ['<InterestEarned contextRef="OneD">100</InterestEarned>', '<ProfitLossForThePeriod contextRef="OneD">7</ProfitLossForThePeriod>']
+    else:
+        facts += ['<RevenueFromOperations contextRef="OneD">100</RevenueFromOperations>']
+    return ('<xbrl xmlns="http://www.xbrl.org/2003/instance">' + "".join(facts) + "</xbrl>").encode()
+
+
+def test_half_year_current_context_is_not_a_quarter():
+    r = xr.parse(_mini_xbrl("2025-04-01", "2025-09-30"))
+    assert not r.is_quarter and any("not a quarter" in w for w in r.warnings)
+    assert xr.parse(_mini_xbrl("2025-07-01", "2025-09-30")).is_quarter
+
+
+def test_older_bank_format_without_start_date():
+    r = xr.parse(_mini_xbrl(None, "2018-06-30", bank=True))
+    assert r.is_bank_format and r.is_quarter and r.quarter["net_income"] == 7.0 and "revenue" not in r.quarter
+    assert not xr.parse(_mini_xbrl(None, "2018-06-30")).is_quarter  # non-bank without a start date: unverifiable
+
+
 def test_parser_missing_context_is_reported_not_guessed():
     r = xr.parse(b'<xbrl xmlns="http://www.xbrl.org/2003/instance"><foo contextRef="X">1</foo></xbrl>')
     assert r.period_end is None and r.quarter == {} and r.warnings

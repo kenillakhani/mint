@@ -254,3 +254,33 @@ def is_financial_industry(industry: str | None) -> bool:
 
 def as_of_label(d: date | None) -> str:
     return d.isoformat() if d else "n/a"
+
+
+SOURCE_PRECEDENCE = ("nse_xbrl", "yahoo")
+
+
+def prefer_sources(fin: pd.DataFrame, order: tuple[str, ...] = SOURCE_PRECEDENCE) -> pd.DataFrame:
+    """One row per (period_end, period_type, metric): the highest-precedence source wins. Exchange filings
+    (official, point-in-time) outrank the aggregator; other sources fill periods/metrics the filings lack."""
+    if fin.empty or "source" not in fin.columns:
+        return fin
+    rank = {s: i for i, s in enumerate(order)}
+    f = fin.assign(_r=fin["source"].map(lambda s: rank.get(s, len(rank))))
+    return f.sort_values("_r").drop_duplicates(["period_end", "period_type", "metric"], keep="first").drop(columns="_r")
+
+
+def reconcile_sources(fin: pd.DataFrame, a: str = "nse_xbrl", b: str = "yahoo",
+                      metrics: tuple[str, ...] = ("revenue", "net_income"), tolerance: float = 0.02) -> dict:
+    """Compare overlapping quarterly values between two sources. Differences are reported, never averaged away."""
+    if fin.empty or "source" not in fin.columns:
+        return {"compared": 0, "conflicts": []}
+    q = fin[(fin["period_type"] == "Q") & fin["metric"].isin(metrics)]
+    x = q[q["source"] == a].set_index(["period_end", "metric"])["value"]
+    y = q[q["source"] == b].set_index(["period_end", "metric"])["value"]
+    both = x.index.intersection(y.index)
+    conflicts = []
+    for k in both:
+        va, vb = float(x[k]), float(y[k])
+        if vb != 0 and abs(va / vb - 1) > tolerance:
+            conflicts.append({"period_end": str(k[0]), "metric": k[1], a: va, b: vb, "diff_pct": round((va / vb - 1) * 100, 2)})
+    return {"compared": int(len(both)), "conflicts": conflicts}

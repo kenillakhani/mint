@@ -12,6 +12,8 @@ from the output. Derived metrics are computed only from reported lines, with def
 
     ebit                = profit before tax + finance costs
     operating_income    = profit before tax + finance costs - other income - exceptional items
+                          (exceptional items are SIGNED, gain > 0: PBT = profit before exceptional items + exceptional
+                          items, verified on real filings; so this equals PBEIT + finance costs - other income)
     ebitda              = operating_income + depreciation & amortisation
     shares_outstanding  = paid-up equity capital / face value per share
 """
@@ -23,7 +25,7 @@ from datetime import date
 
 from defusedxml import ElementTree as SafeET
 
-PARSER_VERSION = "1"
+PARSER_VERSION = "2"   # v2: non-quarter current contexts are rejected; older bank format supported
 
 # canonical metric -> XBRL local name(s); first present wins
 LINE_ITEMS: dict[str, list[str]] = {
@@ -37,8 +39,9 @@ LINE_ITEMS: dict[str, list[str]] = {
     "exceptional_items": ["ExceptionalItemsBeforeTax"],
     "pretax_income": ["ProfitBeforeTax"],
     "tax": ["TaxExpense"],
-    "net_income_total": ["ProfitLossForPeriod"],
-    "net_income_owners": ["ProfitOrLossAttributableToOwnersOfParent"],
+    "net_income_total": ["ProfitLossForPeriod", "ProfitLossForThePeriod"],
+    "net_income_owners": ["ProfitOrLossAttributableToOwnersOfParent",
+                          "ProfitLossAfterTaxesMinorityInterestAndShareOfProfitLossOfAssociates"],
     "eps_basic": ["BasicEarningsLossPerShareFromContinuingAndDiscontinuedOperations",
                   "BasicEarningsLossPerShareFromContinuingOperations"],
     "eps_diluted": ["DilutedEarningsLossPerShareFromContinuingAndDiscontinuedOperations",
@@ -61,6 +64,7 @@ class ParsedResult:
     segments: list[dict] = field(default_factory=list)   # [{name, revenue, result}] for the quarter
     warnings: list[str] = field(default_factory=list)
     is_bank_format: bool = False
+    is_quarter: bool = False          # current context verified (or, for the older bank format, assumed) to be ~3 months
 
 
 def _local(tag: str) -> str:
@@ -96,8 +100,9 @@ def parse(content: bytes) -> ParsedResult:
             facts.setdefault(name, {})[ctx] = el.text or ""
 
     starts, ends = facts.get("DateOfStartOfReportingPeriod", {}), facts.get("DateOfEndOfReportingPeriod", {})
-    q_ctx = "OneD" if "OneD" in starts else next((c for c in starts if c.startswith("One")), None)
-    y_ctx = "FourD" if "FourD" in starts else next((c for c in starts if c.startswith("Four")), None)
+    dated = set(starts) | set(ends)
+    q_ctx = "OneD" if "OneD" in dated else next((c for c in dated if c.startswith("One")), None)
+    y_ctx = "FourD" if "FourD" in dated else next((c for c in dated if c.startswith("Four")), None)
     res = ParsedResult(symbol=symbol, basis=None, audited=None, period_start=_date(starts.get(q_ctx)),
                        period_end=_date(ends.get(q_ctx)), ytd_start=_date(starts.get(y_ctx)))
     nature = (facts.get("NatureOfReportStandaloneConsolidated", {}).get(q_ctx) or "").strip().lower()
@@ -106,8 +111,17 @@ def parse(content: bytes) -> ParsedResult:
     if q_ctx is None or res.period_end is None:
         res.warnings.append("current-quarter context not found")
         return res
-    if res.period_start and not 80 <= (res.period_end - res.period_start).days <= 95:
-        res.warnings.append(f"current context spans {res.period_start}..{res.period_end}, not a quarter")
+    bank_like = "InterestEarned" in facts and "RevenueFromOperations" not in facts
+    if res.period_start:
+        res.is_quarter = 80 <= (res.period_end - res.period_start).days <= 95
+        if not res.is_quarter:
+            res.warnings.append(f"current context spans {res.period_start}..{res.period_end}, not a quarter")
+    elif bank_like:
+        # older bank-format filings state only the end date; their "One" context is the quarter by format
+        res.is_quarter = True
+        res.warnings.append("period start not stated (older bank format); quarter assumed")
+    else:
+        res.warnings.append("period start not stated; cannot verify a quarter")
 
     for metric, names in LINE_ITEMS.items():
         for n in names:
@@ -119,10 +133,10 @@ def parse(content: bytes) -> ParsedResult:
                 if yv is not None:
                     res.ytd[metric] = yv
                 break
-    res.is_bank_format = "revenue" not in res.quarter and "InterestEarned" in facts
+    res.is_bank_format = bank_like
     if res.is_bank_format:
-        res.warnings.append("bank results format: only net income / EPS are mapped in parser v1")
-        for metric, n in (("net_income_total", "ProfitLossForThePeriod"), ("interest_earned", "InterestEarned")):
+        res.warnings.append("bank results format: revenue lines not mapped (net income, EPS, shares only)")
+        for metric, n in (("interest_earned", "InterestEarned"), ("ppop", "OperatingProfitBeforeProvisionAndContingencies")):
             v = _num(facts.get(n, {}).get(q_ctx))
             if v is not None:
                 res.quarter.setdefault(metric, v)
@@ -218,18 +232,22 @@ def nse_integrated_list(payload: dict) -> list[dict]:
     return out
 
 
-def choose_filings(rows: list[dict], since: date | None = None) -> list[dict]:
-    """One filing per quarter: consolidated if the company files one, else standalone; the EARLIEST dissemination
-    of that (period, basis) - the originally reported figures are what the market knew (revisions come later)."""
-    best: dict = {}
+def filing_candidates(rows: list[dict], since: date | None = None) -> dict:
+    """period_end -> filings in preference order: consolidated before standalone, earliest dissemination first
+    (the originally reported figures are what the market knew; revisions come later). The ingest takes the first
+    candidate that parses to a verified quarter."""
+    out: dict = {}
     for r in rows:
         if r["period_end"] is None or r["disseminated_at"] is None or not r["xbrl_url"]:
             continue
         if since and r["period_end"] < since:
             continue
-        key = r["period_end"]
-        cur = best.get(key)
-        rank = (0 if r["basis"] == "consolidated" else 1, r["disseminated_at"])
-        if cur is None or rank < (0 if cur["basis"] == "consolidated" else 1, cur["disseminated_at"]):
-            best[key] = r
-    return [best[k] for k in sorted(best)]
+        out.setdefault(r["period_end"], []).append(r)
+    for k in out:
+        out[k].sort(key=lambda r: (0 if r["basis"] == "consolidated" else 1, r["disseminated_at"]))
+    return dict(sorted(out.items()))
+
+
+def choose_filings(rows: list[dict], since: date | None = None) -> list[dict]:
+    """First candidate per quarter (see filing_candidates)."""
+    return [c[0] for c in filing_candidates(rows, since).values()]

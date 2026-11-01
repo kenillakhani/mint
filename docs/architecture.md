@@ -32,7 +32,7 @@ is a package, and each one talks to its neighbours through the contracts in `cor
 | 2 | Normalisation and validation | `data/normalize.py` (pure), `data/quality.py` |
 | 3 | Storage and history | `storage/schema.sql`, `storage/db.py`, `storage/repo.py` |
 | 4 | Instrument master | `instruments`, `index_membership` (`instrument_id = EXCHANGE:SYMBOL`, provider symbol map) |
-| 5 | Fundamentals | `analytics/fundamentals.py` |
+| 5 | Fundamentals | `analytics/fundamentals.py` (source precedence: NSE filings > Yahoo; reconciliation); `data/xbrl_results.py` (filing parser) |
 | 6 | News and events | `announcements` table (rule-classified). The `event_impact` AI task |
 | 7 | Relationship graph | `graph/store.py` (`entities` and `relationships` tables, BFS traversal) |
 | 8 | Technical analysis | `analytics/technicals.py`, `analytics/setups.py` |
@@ -50,6 +50,7 @@ is a package, and each one talks to its neighbours through the contracts in `cor
 - 0005 Server-rendered UI with vendored charts
 - 0006 Transparent scoring and cost-aware reward/risk
 - 0007 Event-study backtest with same-date controls
+- 0008 Point-in-time fundamentals from NSE results XBRL
 
 ## Data contracts
 - **Provenance on every fact row:** `source`, `retrieved_at`, `origin` (`live` | `fixture`). Also `source_ref` where useful.

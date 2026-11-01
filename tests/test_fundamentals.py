@@ -85,3 +85,17 @@ def test_empty_inputs_do_not_crash():
     assert fa.quarterly_table(empty).empty
     assert not fa.latest_quarter_momentum(empty)["revenue_yoy"].ok
     assert not fa.key_ratios(empty, None)["pe"].ok
+
+
+def test_prefer_sources_and_reconcile():
+    rows = [("2026-06-30", "Q", "revenue", 100.0, "yahoo"), ("2026-06-30", "Q", "revenue", 101.0, "nse_xbrl"),
+            ("2026-06-30", "Q", "net_income", 10.0, "yahoo"), ("2026-06-30", "Q", "net_income", 12.0, "nse_xbrl"),
+            ("2026-03-31", "Q", "revenue", 90.0, "yahoo"), ("2026-03-31", "A", "total_equity", 500.0, "yahoo")]
+    fin = pd.DataFrame(rows, columns=["period_end", "period_type", "metric", "value", "source"])
+    best = fa.prefer_sources(fin)
+    got = {(r.period_end, r.metric): (r.value, r.source) for r in best.itertuples()}
+    assert got[("2026-06-30", "revenue")] == (101.0, "nse_xbrl")          # filing wins
+    assert got[("2026-03-31", "revenue")] == (90.0, "yahoo")              # aggregator fills the gap
+    assert got[("2026-03-31", "total_equity")] == (500.0, "yahoo")
+    rec = fa.reconcile_sources(fin)
+    assert rec["compared"] == 2 and [c["metric"] for c in rec["conflicts"]] == ["net_income"]  # 1% ok, 20% flagged
