@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import gzip
 import hashlib
+import threading
 import time
 from pathlib import Path
 
@@ -24,11 +25,20 @@ class FetchError(RuntimeError):
         self.url, self.status = url, status
 
 
+class BlockedError(FetchError):
+    """The server answered 403/429 while the circuit breaker is armed: stop all requests (likely rate limiting)."""
+
+
 class PoliteClient:
+    """Thread-safe: concurrent callers share one rate limit (min_interval between request starts).
+    circuit_breaker=True trips on the first 403/429 and makes every later call fail fast with BlockedError."""
+
     def __init__(self, min_interval: float = 1.0, timeout: float = 30.0, retries: int = 2,
-                 cache_dir: Path | None = None, headers: dict[str, str] | None = None):
+                 cache_dir: Path | None = None, headers: dict[str, str] | None = None, circuit_breaker: bool = False):
         self.min_interval, self.retries = min_interval, retries
         self.cache_dir = cache_dir
+        self.circuit_breaker, self.tripped = circuit_breaker, False
+        self._lock = threading.Lock()
         self._last = 0.0
         self._client = httpx.Client(
             timeout=timeout, follow_redirects=True,
@@ -36,10 +46,12 @@ class PoliteClient:
         )
 
     def _wait(self) -> None:
-        delta = time.monotonic() - self._last
-        if delta < self.min_interval:
-            time.sleep(self.min_interval - delta)
-        self._last = time.monotonic()
+        with self._lock:  # reserve the next slot, then sleep outside the lock
+            now = time.monotonic()
+            slot = max(now, self._last + self.min_interval)
+            self._last = slot
+        if slot > now:
+            time.sleep(slot - now)
 
     def get(self, url: str, params: dict | None = None, cache: bool = False, headers: dict | None = None,
             compress: bool = False) -> bytes:
@@ -53,6 +65,8 @@ class PoliteClient:
                 return gzip.decompress(data) if compress else data
         last_err: FetchError | None = None
         for attempt in range(self.retries + 1):
+            if self.tripped:
+                raise BlockedError(url, None, "circuit breaker tripped earlier; refusing further requests")
             self._wait()
             try:
                 r = self._client.get(url, params=params, headers=headers)
@@ -64,6 +78,9 @@ class PoliteClient:
                         key.parent.mkdir(parents=True, exist_ok=True)
                         key.write_bytes(gzip.compress(r.content) if compress else r.content)
                     return r.content
+                if self.circuit_breaker and r.status_code in (403, 429):
+                    self.tripped = True
+                    raise BlockedError(url, r.status_code, "possible rate limiting; circuit breaker tripped")
                 last_err = FetchError(url, r.status_code, r.reason_phrase)
                 if r.status_code in (403, 404):  # blocked or absent: retrying will not help
                     break

@@ -111,3 +111,35 @@ def test_price_discontinuity_flagged_unless_split():
     flags = quality.price_discontinuities(b)
     assert len(flags) == 1 and "-65%" in flags[0]
     assert quality.price_discontinuities(b, split_dates={b["date"].iloc[2]}) == []
+
+
+def test_rate_limiter_is_shared_across_threads(monkeypatch):
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+    from mint.data.http import PoliteClient
+    c = PoliteClient(min_interval=0.05)
+    starts = []
+    def fake_wait_and_record(_):
+        c._wait()
+        starts.append(time.monotonic())
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        list(pool.map(fake_wait_and_record, range(16)))
+    starts.sort()
+    gaps = [b - a for a, b in zip(starts, starts[1:])]
+    assert min(gaps) >= 0.04  # 8 threads, still ~one request per 50 ms
+
+
+def test_circuit_breaker_trips_on_429_and_fails_fast():
+    import httpx
+    from mint.data.http import BlockedError, PoliteClient
+    calls = []
+    def handler(request):
+        calls.append(request.url)
+        return httpx.Response(429)
+    c = PoliteClient(min_interval=0, circuit_breaker=True)
+    c._client = httpx.Client(transport=httpx.MockTransport(handler))
+    with pytest.raises(BlockedError):
+        c.get("https://nsearchives.nseindia.com/a.xml")
+    with pytest.raises(BlockedError):
+        c.get("https://nsearchives.nseindia.com/b.xml")
+    assert len(calls) == 1  # second call never reached the server

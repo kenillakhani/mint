@@ -212,7 +212,12 @@ FILED_TO_CANONICAL = {"revenue": "revenue", "operating_income": "operating_incom
 
 def run_results_ingest(index_name: str | None = None, since: date = date(2017, 4, 1), symbols: list[str] | None = None,
                        echo: Callable[[str], None] | None = print, lists_only: bool = False,
-                       exclude_index: str | None = None) -> dict:
+                       exclude_index: str | None = None, workers: int = 1, reuse_lists_days: int = 3) -> dict:
+    """workers > 1 prefetches XBRL files concurrently; all workers share the archive rate limit, and the first
+    403/429 trips a circuit breaker that stops the job (resume later: downloads are cached and parsed filings
+    are skipped). Filing lists stored within `reuse_lists_days` are reused instead of calling the NSE API again."""
+    from concurrent.futures import ThreadPoolExecutor
+    from mint.data.http import BlockedError
     """NSE quarterly results XBRL -> filings / filed_financials / filed_segments, plus `financials` rows with
     source='nse_xbrl' and available_at = exchange dissemination time (true point-in-time)."""
     from mint.data import xbrl_results
@@ -232,12 +237,19 @@ def run_results_ingest(index_name: str | None = None, since: date = date(2017, 4
     insts = [i for i in insts if i.instrument_id not in excluded]
     stats = {"instruments": len(insts), "filings_parsed": 0, "filings_skipped_cached": 0, "filings_failed": 0,
              "bank_format": 0, "failures": []}
+    blocked = None
     for n, inst in enumerate(insts, 1):
-        try:
-            rows, _ = nse.results_filings(inst.symbol)
-        except Exception as e:
-            stats["failures"].append(f"{inst.symbol} list: {type(e).__name__}: {str(e)[:120]}")
-            continue
+        if blocked:
+            break
+        rows = None if lists_only else _stored_lists(inst.instrument_id, reuse_lists_days)
+        if rows is None:
+            try:
+                rows, _ = nse.results_filings(inst.symbol)
+            except Exception as e:
+                stats["failures"].append(f"{inst.symbol} list: {type(e).__name__}: {str(e)[:120]}")
+                continue
+        else:
+            stats["lists_reused"] = stats.get("lists_reused", 0) + 1
         cands = xbrl_results.candidates_by_basis(rows, since)
         if lists_only:
             # record every filing's metadata and dissemination time (status 'listed'); XBRL is fetched later
@@ -247,6 +259,16 @@ def run_results_ingest(index_name: str | None = None, since: date = date(2017, 4
             stats["filings_listed"] = stats.get("filings_listed", 0) + len(new)
             _log(echo, f"[{n}/{len(insts)}] {inst.symbol}: {len(new)} filings listed")
             continue
+        todo = [opts[0]["xbrl_url"] for opts in cands.values() if not any(o["filing_id"] in done for o in opts)]
+        if workers > 1 and todo:
+            try:
+                with ThreadPoolExecutor(max_workers=workers) as pool:
+                    list(pool.map(_prefetch(nse), todo))
+            except BlockedError as e:
+                blocked = str(e)
+                stats["failures"].append(f"STOPPED (circuit breaker): {blocked}")
+                _log(echo, f"circuit breaker tripped at {inst.symbol}: {blocked}")
+                break
         cons_parsed: set = set()
         for (period_end, basis), options in cands.items():
             if any(o["filing_id"] in done for o in options):
@@ -266,6 +288,9 @@ def run_results_ingest(index_name: str | None = None, since: date = date(2017, 4
                     elif not parsed.quarter:
                         status = "failed"
                         warnings.append("no mapped facts")
+                except BlockedError as e:
+                    blocked = str(e)
+                    break
                 except Exception as e:
                     status, warnings = "failed", [f"{type(e).__name__}: {str(e)[:200]}"]
                 # the `financials` table (live analysis) keeps one basis per period: consolidated when it parsed
@@ -277,11 +302,41 @@ def run_results_ingest(index_name: str | None = None, since: date = date(2017, 4
                 if status == "parsed":
                     stats["bank_format"] += int(parsed.is_bank_format)
                     break
+            if blocked:
+                stats["failures"].append(f"STOPPED (circuit breaker): {blocked}")
+                _log(echo, f"circuit breaker tripped at {inst.symbol}: {blocked}")
+                break
         _log(echo, f"[{n}/{len(insts)}] {inst.symbol}: {len({k[0] for k in cands})} quarters since {since}")
     with connect() as con:
         repo.finish_run(con, run_id, "ok" if not stats["failures"] else "partial", stats["filings_parsed"],
                         stats["filings_failed"] + len(stats["failures"]), "\n".join(stats["failures"][:50]))
     return stats
+
+
+def _prefetch(nse):
+    def fetch(url: str):
+        from mint.data.http import BlockedError
+        try:
+            nse.xbrl(url)            # lands in the gzip cache; parse happens sequentially afterwards
+        except BlockedError:
+            raise
+        except Exception:
+            pass                     # recorded when the sequential pass retries and fails
+    return fetch
+
+
+def _stored_lists(iid: str, max_age_days: int) -> list[dict] | None:
+    """Filing metadata saved by an earlier run (e.g. --lists-only) if fresh enough; None means call the API."""
+    with connect(read_only=True) as con:
+        df = con.execute("SELECT filing_id, source, period_start, period_end, basis, audited, disseminated_at, xbrl_url, "
+                         "retrieved_at FROM filings WHERE instrument_id = ?", [iid]).df()
+    if df.empty or (pd.Timestamp.now(tz="UTC") - pd.to_datetime(df["retrieved_at"], utc=True).max()).days > max_age_days:
+        return None
+    def d(x):
+        return None if pd.isna(x) else pd.Timestamp(x).date()
+    return [{"filing_id": r.filing_id, "source": r.source, "period_start": d(r.period_start), "period_end": d(r.period_end),
+             "basis": r.basis, "audited": r.audited, "disseminated_at": r.disseminated_at, "xbrl_url": r.xbrl_url,
+             "symbol": None, "is_bank": False, "revised": False} for r in df.itertuples()]
 
 
 def _store_listed(iid: str, filings: list[dict]) -> None:

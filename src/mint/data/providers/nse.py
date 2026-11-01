@@ -46,7 +46,7 @@ class NseProvider:
                                              cache_dir=raw_cache_dir("nse"))
         # static archive files (XBRL): immutable, cached gzip-compressed; rate from config
         self.archive = archive_client or PoliteClient(min_interval=ing.get("nse_archive_interval_seconds", 1.0),
-                                                      cache_dir=raw_cache_dir("nse"))
+                                                      cache_dir=raw_cache_dir("nse"), circuit_breaker=True)
 
     def _api(self, path: str, params: dict):
         content = self.client.get(f"https://www.nseindia.com/api/{path}", params=params,
