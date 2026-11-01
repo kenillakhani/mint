@@ -30,22 +30,38 @@ iteration with what was actually learned.
 - **Result:** momentum is inconclusive (it reversed in 2025–26). 52-week high, post-earnings drift and the trend
   filter are not supported. Score weights were cut for the technical components per the pre-declared rules.
 
-## Next: iteration 4, point-in-time fundamentals and company-level exposure (recommended)
-**Why now:** technical signals on large caps showed no robust edge. The project's distinctive value (fundamentals,
-events, relationships) depends on data we do not yet have point-in-time: the fundamental score components carry
-the ranking but are untested.
-- **NSE results XBRL parser.** Consolidated and standalone, true `available_at` from `exchdisstime`, segment
-  revenue.
-- **Shareholding pattern** (promoter/FII/DII/pledge plus changes).
-- **Company-segment exposure edges** from segment disclosures. This fixes the main weakness seen in discovery:
-  broad NSE labels make HAL look like a railway play. AI-proposed company→segment edges with evidence stay
-  `hypothesis` until corroborated by a filing.
-- **Bank metrics** (NIM, GNPA, CASA) from results filings.
-- **Then pre-register and test** the fundamental score components (quality, momentum, valuation), with the same
-  protocol as iteration 3.
-- **Re-test H1 momentum** on a broader universe (NIFTY 500 prices-only ingest) when its own registry entry is written.
+## Iteration 4: point-in-time fundamentals (done, 2026-11-01)
+- **NSE results XBRL**, both eras (2017–24 filings and 2025+ integrated filings), both bases, with exchange
+  dissemination timestamps: 5,762 filings, 97 of 100 stocks, quarters from Mar-2018.
+- **Live analysis** uses exchange-filed quarters first, with Yahoo reconciliation flags and basis consistency.
+  - This fixed Yahoo gaps (RELIANCE TTM) and a currency error (INFY in USD on Yahoo).
+- **Segment revenue mix** from filings on the company page.
+- **Pre-registered H5–H8:** none supported. Fundamental weights cut, and the score is labelled "unvalidated
+  ranking".
+- **Not done:** bank metrics (NIM, GNPA, CASA), balance sheet and cash flow from filings, shareholding pattern,
+  segment→industry graph edges.
 
-## Iteration 5: monitoring
+## Next: iteration 5, power and new hypotheses on independent data (recommended)
+**Why:**
+- Four rounds of honest tests on 100 large caps found no robust edge.
+- NIFTY 100 is small (low power) and survivorship-biased.
+- Iteration 4 surfaced a pattern (post-results gap reversal) that needs independent data before it can count.
+
+**Plan:**
+- **Universe:** NIFTY 500 prices plus results filings (about 5× the stocks; mid caps). Snapshot constituents on
+  every ingest.
+- **New pre-registered registry:**
+  - H9, post-results gap reversal: tested on stocks **outside** the NIFTY 100 and on quarters after 2026-11-01.
+  - Re-test H1 momentum and H5 fundamental momentum on the broader universe.
+- **Wider controls:** size-matched controls, so mid-cap effects are not mistaken for signal.
+
+## Then: company-level exposure for discovery
+- Map company segments (from filings) to industries and themes. AI-proposed edges carry the filing as evidence
+  and the segment revenue share as `importance`; they stay `hypothesis` until corroborated.
+- Discovery ranks exposure by revenue share instead of broad NSE labels.
+- Bank metrics and balance sheet / cash flow from XBRL; shareholding pattern (Reg 31).
+
+## Iteration 6: monitoring
 - Scheduled jobs (launchd or cron): after the close, ingest → analyse → diff against the previous snapshot.
 - Alerts (local notification and dashboard): new qualifying setup, stop or target hit on a watched plan, new
   high-materiality filing, results published, a thesis's invalidation condition hit.

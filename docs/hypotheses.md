@@ -204,3 +204,36 @@ and quarter) is kept, and the mechanics are clarified **before any H5–H8 run**
    that quarter is tried (parser v2).
 
 H6 uses one event per company and quarter: the consolidated SUE when defined, else the standalone one.
+
+### Run `hy-20261101T094711-182e1b` (registry `79b75c2` with addendum `75f0a5f`; engine `75f0a5f`), 2026-11-01
+**Data:**
+- **Filings:** 5,762 parsed NSE filings (2,757 consolidated and 3,005 standalone) for 97 stocks, quarters from
+  Mar-2018. 5,737 quarters feed the features.
+- **SUE events:** 2,182.
+- **Market-cap gate (25%)** excluded BAJAJFINSV, BAJAJHLDNG and BHARTIARTL, each about 100% off Yahoo's snapshot
+  (likely missing bonus records or partly-paid shares).
+- **Usable windows:** with YoY needing four prior quarters, fundamental features exist from late 2018 (SUE from
+  about 2020). The train window is therefore shorter than in iteration 3: 45–48 monthly periods.
+
+| Hypothesis | Chosen on train (grid) | Train | Validation | Test | Verdict |
+|---|---|---|---|---|---|
+| H5 fundamental momentum | `rev_yoy` (3) | +0.08%, t 0.16, n 45 | +0.92% [+0.06, +1.81] | +1.08% [+0.30, +1.98], t 2.63 | not supported |
+| H6 SUE drift | `k2_H21` (4; all four negative on train) | −1.92%, t −2.38, n 126 | −0.80% | +0.59% | not supported |
+| H7 profitability | `ttm_op_margin` (2) | −0.40%, t −0.98 | +0.27% | +0.12% | not supported |
+| H8 value | `sales_yield` (2) | +0.53%, t 0.71 | +0.34% | −0.03% | not supported |
+
+**Readings (observations only; none is acted on)**
+- **H6 ran in the opposite direction.** On train, stocks with large positive actual-earnings surprises
+  *underperformed* after entry at the next session's open (`k1_H21`: −2.05%, t −4.15). Surprise quintiles are
+  monotone the other way over all splits: Q1 +0.91% to Q5 −0.80%. This suggests the post-results gap at that open
+  overshoots and then fades.
+  - It is a **new hypothesis**, found by looking at these data. It must be pre-registered and tested on data that
+    did not suggest it (for example a broader universe or future quarters) before it counts.
+- **H5:** flat on train, positive on validation and test (only the top quintile stands out). By the rule it is
+  not supported. It is worth re-testing as quarters accumulate, but choosing it now would be post-hoc selection.
+- **H7:** higher margins slightly underperformed (net-margin variant t −2.63 on train). Quality was not rewarded
+  among NIFTY 100 large caps over this window.
+
+**Consequences applied** (pre-declared table): `fundamental_momentum` → 0.25, `fundamental_quality` → 0.5,
+`valuation` → 0.25, and no SUE component. No component keeps a weight ≥ 1.0, so the UI now labels the composite
+an **"unvalidated ranking"**, as pre-declared.

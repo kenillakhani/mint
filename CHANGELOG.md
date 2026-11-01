@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.4.0: iteration 4 (2026-11-01)
+
+### Added
+- **NSE quarterly results XBRL provider and parser** (`data/xbrl_results.py`, `defusedxml`):
+  - both eras: corporates-financial-results to 2024; integrated filings 2025+
+  - both bases; earliest dissemination per quarter and basis; gzip raw cache
+  - tables `filings`, `filed_financials`, `filed_segments`; `mint ingest-results`
+- **Point-in-time fundamental features** (`backtest/fundamental_features.py`):
+  - 15:30 IST availability cutoff; features computed within one basis
+  - YoY, SUE, TTM margins, earnings and sales yield
+  - split-corrected market cap with a 25% data-quality gate
+- **Iteration-4 registry H5–H8** (pre-registered `79b75c2`, addendum `75f0a5f`); `mint hypotheses --registry
+  iteration4`; `/hypotheses` shows the latest run of each registry.
+- **Live analysis:** NSE filings outrank Yahoo per period and metric (`prefer_sources`, `consistent_basis`), with
+  conflict flags (`reconcile_sources`).
+- **Company page:** segment revenue mix; source mix and reconciliation status on the quarterly table.
+- **UI:** the pre-declared "unvalidated ranking" banner when no score component keeps weight ≥ 1.0.
+- **ADR 0008; 30 new tests (162 total).**
+
+### Changed
+- Score weights: `fundamental_momentum` 1.0 → 0.25, `fundamental_quality` 1.0 → 0.5, `valuation` 0.5 → 0.25
+  (pre-declared rules).
+- Golden scenarios re-baselined.
+
+### Fixed (found by reconciling filings with Yahoo, before any run)
+- **Parser:**
+  - v2: half-year contexts posing as quarters; the older bank format
+  - v3: owners' profit reported as 0 (about 150 quarters)
+  - v4: owners' profit below 20% of a positive total
+- **Basis mixing** across the FY2019-20 standalone → consolidated switch (56 of 100 companies).
+- **Segment panel** mixing consolidated and standalone filings.
+
+### Findings
+- **H5–H8 are not supported.**
+- **H6 reversed:** large positive earnings surprises underperform after the next-day open (train t −4.15). This
+  is a candidate for a new pre-registered hypothesis.
+- **Yahoo reports INFY statements in USD.**
+
 ## 0.3.0: iteration 3 (2026-10-29)
 
 ### Added

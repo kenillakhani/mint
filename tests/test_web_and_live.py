@@ -69,3 +69,16 @@ def test_live_claude_cli_structured_output(db):
                              "upgrades.", "source": "test", "industries": "- Capital Goods\n- Metals & Mining"},
                              provider=ClaudeCLIProvider(model="sonnet"), use_cache=False)
     assert out["industries"] and meta["cost_usd"] is not None
+
+
+def test_segment_panel_uses_one_filing(client):
+    from datetime import date, datetime, timezone
+    from mint.storage.db import connect
+    t = datetime(2026, 10, 30, tzinfo=timezone.utc)
+    with connect() as con:
+        con.executemany("INSERT INTO filed_segments VALUES (?, ?, ?, ?, ?, ?, ?, ?)", [
+            ("c1", "NSE:RAILCO", date(2026, 9, 30), "consolidated", "Rail", 60.0, None, t),
+            ("c1", "NSE:RAILCO", date(2026, 9, 30), "consolidated", "Metro", 40.0, None, t),
+            ("s1", "NSE:RAILCO", date(2026, 9, 30), "standalone", "Rail", 50.0, None, t)])
+    html = client.get("/c/RAILCO").text
+    assert "60.0%" in html and "40.0%" in html and html.count(">Rail<") == 1

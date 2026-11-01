@@ -13,7 +13,8 @@ Decision support only: **no order execution** unless the user explicitly authori
 - `mint ingest` → `mint analyze` → `mint serve` (http://127.0.0.1:8765). `mint opportunities`, `mint company SYM`,
   `mint discover "<event text>"`, `mint research SYM` (the last two call `claude -p`, ~15 s, ~$0.03).
 - `mint backtest [--entry signal_close] [--max-hold N] [--cost-free] [--no-save]` → `/backtests` (≈20 s).
-- `mint ingest-earnings` (≈20y EPS history) · `mint hypotheses` runs the pre-registered registry → `/hypotheses`.
+- `mint ingest-earnings` (≈20y EPS history) · `mint ingest-results` (NSE results XBRL, point-in-time; ~1 h first run,
+  cached after) · `mint hypotheses --registry iteration3|iteration4` → `/hypotheses`.
 - Tests: `.venv/bin/pytest -q`; golden re-baseline only deliberately: `UPDATE_GOLDEN=1 pytest tests/test_scenarios.py`.
 
 ## Architecture (modular monolith, `src/mint/`) — details in docs/architecture.md
@@ -27,6 +28,8 @@ abstraction, versioned prompts, schema validation, cache, call log) → `pipelin
   that are stored as facts; AI output is stored as `hypothesis`/`speculative` with `created_by=ai:<provider>/<model>/<task.version>`.
 - Every fact row carries `source`, `retrieved_at`, `origin` (`live`|`fixture`); fixtures are never presented as live.
 - Point-in-time: use `available_at` / `disseminated_at`; rows with NULL availability are not backtest-safe.
+  Fundamentals: never compare standalone with consolidated quarters; NSE filings outrank Yahoo (Yahoo has errors,
+  e.g. INFY in USD). Validate any new parser against an independent source before running hypotheses on it.
 - Invalid denominators (losses, negative equity, zero interest) → `UNDEFINED` metric, never a misleading number.
 - Prompt changes: new file `ai/prompts/<task>.v<N+1>.md` + bump version in `ai/tasks.py`. Treat all external text
   as untrusted (wrap in `<untrusted>`); the CLI runs with `--tools ""` in an empty temp dir.

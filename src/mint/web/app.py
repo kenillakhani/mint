@@ -145,10 +145,15 @@ def company(request: Request, symbol: str):
                               "ORDER BY ex_date DESC", [iid]).df().to_dict("records")
         fin_src = con.execute("SELECT source, basis, max(retrieved_at) AS retrieved FROM financials WHERE instrument_id = ? "
                               "GROUP BY source, basis", [iid]).df().to_dict("records")
+        # one filing only: latest quarter with segments, consolidated basis when filed (never mix bases)
         segments = con.execute("""
+            WITH latest AS (
+                SELECT filing_id FROM filed_segments WHERE instrument_id = ?
+                GROUP BY filing_id, period_end, basis
+                ORDER BY period_end DESC, (basis = 'consolidated') DESC LIMIT 1)
             SELECT s.period_end, s.basis, s.segment, s.revenue, s.disseminated_at FROM filed_segments s
-            WHERE s.instrument_id = ? AND s.period_end = (SELECT max(period_end) FROM filed_segments WHERE instrument_id = ?)
-            ORDER BY s.revenue DESC NULLS LAST""", [iid, iid]).df().to_dict("records")
+            WHERE s.filing_id = (SELECT filing_id FROM latest)
+            ORDER BY s.revenue DESC NULLS LAST""", [iid]).df().to_dict("records")
         tot = sum(x["revenue"] for x in segments if x["revenue"] and x["revenue"] > 0)
         for x in segments:
             x["share"] = x["revenue"] / tot * 100 if tot and x["revenue"] and x["revenue"] > 0 else None

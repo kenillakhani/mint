@@ -9,7 +9,8 @@ with a transparent score, links companies through a provenance-tracked relations
 > Research and decision support only. No orders are placed. A good reward/risk ratio or score is not evidence of
 > positive expected value. The v1 setup rules **were backtested over 10 years and showed no edge** over same-date
 > random controls (`docs/strategies.md`); treat their plans as risk definitions, not signals. Pre-registered factor
-> tests (`docs/hypotheses.md`) found momentum inconclusive and three others unsupported.
+> tests (`docs/hypotheses.md`) found momentum inconclusive and seven others unsupported; the composite score is
+> therefore labelled an **unvalidated ranking**.
 
 ## Quick start
 
@@ -20,11 +21,11 @@ python3.12 -m venv .venv && .venv/bin/pip install -e ".[dev]"
 .venv/bin/mint serve           # http://127.0.0.1:8765  (press / for the command bar: type a symbol, OPP, NEWS, GRAPH ...)
 ```
 
-Other commands: `mint backtest` (event-study of the setup rules, ≈20 s), `mint ingest-earnings` + `mint hypotheses` (pre-registered factor tests), `mint opportunities [--all]`, `mint company KOTAKBANK [--json]`, `mint health`,
+Other commands: `mint backtest` (event-study of the setup rules, ≈20 s), `mint ingest-earnings` / `mint ingest-results` + `mint hypotheses --registry iteration3|iteration4` (pre-registered tests), `mint opportunities [--all]`, `mint company KOTAKBANK [--json]`, `mint health`,
 `mint discover "<event text>" [--source URL]`, `mint research KOTAKBANK`.
 AI commands need a logged-in Claude Code CLI (`claude auth`); everything else works without it.
 
-## What works today (iterations 1–3)
+## What works today (iterations 1–4)
 
 | Capability | Status |
 |---|---|
@@ -43,7 +44,9 @@ AI commands need a logged-in Claude Code CLI (`claude auth`); everything else wo
 | Event-study backtest of the live rules: causal (proven by tests), next-open entry, gap-aware exits, costs, same-date random/uptrend controls, month-clustered CIs, chronological splits, persisted runs, `/backtests` UI, evidence on every trade plan | working (iteration 2) |
 | 10-year price history; index-constituent snapshots for future survivorship-safe universes | working (iteration 2) |
 | Pre-registered hypothesis tests (momentum, 52w high, post-earnings drift, trend) with a panel engine, `/hypotheses` UI; score weights set from the evidence | working (iteration 3) |
-| Portfolio-level simulation, alerts/scheduling, XBRL fundamentals, shareholding, news RSS, company-level segment exposure | **not yet** — see roadmap |
+| Point-in-time quarterly results from NSE XBRL (both eras, both bases, exchange timestamps), segment revenue mix, filings-first fundamentals with Yahoo reconciliation | working (iteration 4) |
+| Pre-registered tests of the fundamental score components (H5–H8); evidence-driven weights; "unvalidated ranking" label | working (iteration 4) |
+| Portfolio-level simulation, alerts/scheduling, bank metrics and balance sheet from XBRL, shareholding, news RSS, segment→industry graph edges | **not yet** — see roadmap |
 
 ## Documentation
 - `docs/research.md` — ecosystem survey, Bloomberg workflow analysis, component verdicts
