@@ -468,3 +468,66 @@ Net-income growth and margin change remain visible on company pages but no longe
 - **The 2024 validation period was an exceptional mid-cap boom** (EW +63% CAGR). Test-period (2025–26) absolute
   CAGRs were modest: P1 14.9%, P3 14.8%, EW 0.6%.
 - These are simulations on historical data. They are not a forecast or a recommendation.
+
+---
+
+# Iteration 7 registry: survivorship-safe re-test (pre-registered 2026-11-01, before downloading the market history)
+
+**Purpose:** iterations 5–6 used **today's** NIFTY 500 constituents applied to the past, which flatters any strategy
+(the EW benchmark compounded 24%/yr vs NIFTY 50's 10%). This registry re-tests the supported signals on a
+**point-in-time** universe built from the full market, including stocks that later fell, merged or delisted.
+
+## Data (fixed rules)
+- **Prices:** NSE daily bhavcopy for **every** traded equity (series EQ) from 2016-06-01: legacy `cmDDMMMYYYYbhav`
+  files and UDiFF files. These are unadjusted official prices.
+- **Corporate actions:** NSE `corporates-corporateActions` for all companies, month by month. Back-adjustment
+  factors, with dividends ignored (price returns, as before):
+  - "Bonus a:b" → (a+b)/b
+  - "Split/Sub-division from Rs X to Rs Y" → X/Y
+  - "Consolidation from Rs X to Rs Y" → X/Y (< 1)
+  - Other actions (rights, demergers, schemes) carry no parsed factor.
+- **Symbol continuity:** NSE `symbolchange.csv` links renamed symbols into one series.
+- **Unexplained breaks:** an adjusted one-day close-to-close move below −50% or above +100% with no parsed action
+  on that date.
+  - **Primary treatment:** that day's return is set to 0 (the series is spliced; the event is flagged).
+  - **Sensitivity treatment:** the raw move is kept.
+  - Conclusions must hold under **both**.
+
+## Universe (point-in-time)
+- On each decision date *t*, take stocks with ≥ 126 sessions of EQ trading history up to *t*. Rank them by the
+  **median daily traded value over the last 126 sessions**.
+  - **U500**: ranks 1–500.
+  - **PIT-ex100**: ranks 101–500. This is the primary universe, the point-in-time analogue of "outside the large
+    caps".
+- Eligibility also needs 20-day average traded value ≥ ₹5 cr (as before) and a valid signal.
+- **Controls:** liquidity-matched (quintiles of the same 126-session median traded value) for cross-sectional
+  excess. EW benchmark of the same universe for portfolios. The engine, timing and costs are those of iteration 6.
+
+## Tests (configurations fixed; no grid)
+- **S1 momentum:** `mom_126_21` from adjusted prices, top 10%. This is the H1r form and the P1 portfolio.
+- **S2 revenue growth:** `rev_yoy` from point-in-time filings, top 20%. This is the H5r form and the P2 portfolio.
+  It runs **only after** results filings are ingested for every symbol that ever enters PIT-ex100; until then it
+  is reported as "pending data".
+- **S3 combined:** top 10% by mean percentile (P3), under the same condition as S2.
+
+For each test, report on PIT-ex100 and U500, primary and sensitivity treatments:
+- the iteration-5 cross-sectional statistic (liquidity-matched excess, t, splits)
+- the iteration-6 portfolio metrics (excess vs EW, t, Sharpe, drawdown, turnover, costs)
+
+## Verdict and pre-declared consequences (primary universe PIT-ex100)
+- **Survives:**
+  - portfolio excess vs EW has t ≥ 2.0 and ≥ 2 of 3 splits positive under the primary treatment
+  - **and** the sensitivity treatment's full-period excess has the same sign
+- **Weakened:** full-period excess > 0 but the survival rule fails.
+- **Fails:** full-period excess ≤ 0 under the primary treatment.
+
+| Signal | Survives | Weakened | Fails |
+|---|---|---|---|
+| S1 → `relative_strength` | keep 1.0 | → 0.5, and the screen warns on P1 | → 0.25, and the screen hides P1 behind a warning |
+| S2 → `fundamental_momentum` | keep 1.0 | → 0.5, and the screen warns on P2 | → 0.25, and the screen hides P2 behind a warning |
+| S3 | P3 stays visible only if it survives **and** meets the iteration-6 COMBO rule on PIT data | | |
+
+- **Shrinkage** (PIT excess / iteration-6 excess) is reported for each signal.
+
+## Results (iteration 7)
+*(appended after the runs; the protocol above is not edited)*
