@@ -9,6 +9,8 @@ universe:
 ingest:
   price_history_period: "10y"  # yfinance period string; long history feeds the backtests
   request_pause_seconds: 0.4   # politeness delay between provider calls
+  nse_api_interval_seconds: 2.0       # www.nseindia.com JSON API (undocumented): stay slow
+  nse_archive_interval_seconds: 0.5   # static XBRL/bhavcopy files: 2 req/s (user decision 2026-11-01; was 1.0)
 
 ai:
   provider: claude_cli          # claude_cli | disabled

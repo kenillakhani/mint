@@ -40,9 +40,13 @@ class NseProvider:
     name = "nse"
 
     def __init__(self, client: PoliteClient | None = None, archive_client: PoliteClient | None = None):
-        self.client = client or PoliteClient(min_interval=2.0, cache_dir=raw_cache_dir("nse"))
-        # static archive files (XBRL): immutable, cached gzip-compressed, 1 request/s
-        self.archive = archive_client or PoliteClient(min_interval=1.0, cache_dir=raw_cache_dir("nse"))
+        from mint.config import load_config
+        ing = load_config().get("ingest", {})
+        self.client = client or PoliteClient(min_interval=ing.get("nse_api_interval_seconds", 2.0),
+                                             cache_dir=raw_cache_dir("nse"))
+        # static archive files (XBRL): immutable, cached gzip-compressed; rate from config
+        self.archive = archive_client or PoliteClient(min_interval=ing.get("nse_archive_interval_seconds", 1.0),
+                                                      cache_dir=raw_cache_dir("nse"))
 
     def _api(self, path: str, params: dict):
         content = self.client.get(f"https://www.nseindia.com/api/{path}", params=params,
