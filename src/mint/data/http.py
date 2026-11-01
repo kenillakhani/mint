@@ -3,6 +3,7 @@ optional on-disk cache of raw responses (data/raw) so re-runs don't re-download 
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 import time
 from pathlib import Path
@@ -40,12 +41,16 @@ class PoliteClient:
             time.sleep(self.min_interval - delta)
         self._last = time.monotonic()
 
-    def get(self, url: str, params: dict | None = None, cache: bool = False, headers: dict | None = None) -> bytes:
+    def get(self, url: str, params: dict | None = None, cache: bool = False, headers: dict | None = None,
+            compress: bool = False) -> bytes:
+        """compress=True stores the cached copy gzip-compressed (XBRL/XML compresses about 10x)."""
         key = None
         if cache and self.cache_dir is not None:
-            key = self.cache_dir / hashlib.sha256((url + repr(sorted((params or {}).items()))).encode()).hexdigest()
+            key = self.cache_dir / (hashlib.sha256((url + repr(sorted((params or {}).items()))).encode()).hexdigest()
+                                    + (".gz" if compress else ""))
             if key.exists():
-                return key.read_bytes()
+                data = key.read_bytes()
+                return gzip.decompress(data) if compress else data
         last_err: FetchError | None = None
         for attempt in range(self.retries + 1):
             self._wait()
@@ -57,7 +62,7 @@ class PoliteClient:
                 if r.status_code == 200:
                     if key is not None:
                         key.parent.mkdir(parents=True, exist_ok=True)
-                        key.write_bytes(r.content)
+                        key.write_bytes(gzip.compress(r.content) if compress else r.content)
                     return r.content
                 last_err = FetchError(url, r.status_code, r.reason_phrase)
                 if r.status_code in (403, 404):  # blocked or absent: retrying will not help

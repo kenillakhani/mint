@@ -231,11 +231,11 @@ def backtest_detail(request: Request, run_id: str, setup: str = "breakout", stre
 
 @app.get("/hypotheses", response_class=HTMLResponse)
 def hypotheses_page(request: Request):
-    from mint.backtest.hypothesis_runner import latest_run
+    from mint.backtest.hypothesis_runner import latest_runs
     with connect(read_only=True) as con:
-        run = latest_run(con)
+        runs = latest_runs(con)
     curves = {}
-    if run:
+    for run in runs:
         for name, h in run["results"].items():
             ch = next(c for c in h["configs"] if c["config"] == h["chosen"])
             per = pd.DataFrame(ch.get("periods") or [])
@@ -243,7 +243,7 @@ def hypotheses_page(request: Request):
                 # event studies have many observations per date: average per date, then cumulate
                 s = per.groupby("date")["excess"].mean().sort_index().cumsum() * 100
                 curves[name] = [{"time": d, "value": round(float(v), 3)} for d, v in s.items()]
-    return _page(request, "hypotheses.html", run=run, curves=curves)
+    return _page(request, "hypotheses.html", runs=runs, curves=curves)
 
 
 @app.get("/api/backtests/{run_id}/equity")

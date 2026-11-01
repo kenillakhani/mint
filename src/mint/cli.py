@@ -47,6 +47,18 @@ def ingest_earnings(index: Optional[str] = None, limit: int = 60) -> None:
         typer.echo(f"  ! {f}")
 
 
+@app.command("ingest-results")
+def ingest_results(index: Optional[str] = None, since: str = "2017-04-01",
+                   symbols: Optional[str] = typer.Option(None, help="Comma-separated NSE symbols")) -> None:
+    """NSE quarterly results XBRL (point-in-time, exchange dissemination timestamps). First run ~1 h for 100 stocks."""
+    from datetime import date as _date
+    from mint.pipeline.ingest import run_results_ingest
+    st = run_results_ingest(index, _date.fromisoformat(since), symbols.split(",") if symbols else None, echo=typer.echo)
+    typer.echo({k: v for k, v in st.items() if k != "failures"})
+    for f in st["failures"][:20]:
+        typer.echo(f"  ! {f}")
+
+
 @app.command()
 def analyze(index: Optional[str] = None) -> None:
     """Compute technicals, fundamentals, setups and scores for the universe."""
@@ -175,10 +187,11 @@ def backtest(index: Optional[str] = None, max_hold: int = 40, entry: str = "next
 
 
 @app.command()
-def hypotheses(index: Optional[str] = None, no_save: bool = False) -> None:
-    """Run the pre-registered hypothesis registry (docs/hypotheses.md): choose on train, report validation/test."""
+def hypotheses(index: Optional[str] = None, no_save: bool = False,
+               registry: str = typer.Option("iteration3", help="iteration3 | iteration4")) -> None:
+    """Run a pre-registered hypothesis registry (docs/hypotheses.md): choose on train, report validation/test."""
     from mint.backtest.hypothesis_runner import run_hypotheses
-    run = run_hypotheses(index, echo=typer.echo, persist=not no_save)
+    run = run_hypotheses(index, echo=typer.echo, persist=not no_save, registry=registry)
     typer.echo(f"\nrun {run['run_id']}  registry commit {run['registry_commit']}  splits {run['bounds']}  panel {run['panel']}")
     f = lambda x, p=2: "   -" if x is None or x != x else f"{x:+.{p}f}"
     for name, h in run["results"].items():

@@ -250,3 +250,45 @@ CREATE TABLE IF NOT EXISTS hypothesis_runs (
     registry_commit  VARCHAR,
     payload          JSON NOT NULL
 );
+
+-- Exchange results filings (NSE XBRL). disseminated_at is the exchange dissemination time: the point-in-time key.
+CREATE TABLE IF NOT EXISTS filings (
+    filing_id        VARCHAR PRIMARY KEY,
+    instrument_id    VARCHAR NOT NULL,
+    source           VARCHAR NOT NULL,      -- nse_results | nse_integrated
+    period_start     DATE,
+    period_end       DATE NOT NULL,
+    basis            VARCHAR,               -- consolidated | standalone (as declared in the XBRL when available)
+    audited          VARCHAR,
+    disseminated_at  TIMESTAMPTZ NOT NULL,
+    xbrl_url         VARCHAR,
+    status           VARCHAR NOT NULL,      -- parsed | failed
+    parser_version   VARCHAR,
+    warnings         VARCHAR,
+    retrieved_at     TIMESTAMPTZ NOT NULL,
+    origin           VARCHAR NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS filed_financials (
+    filing_id        VARCHAR NOT NULL,
+    instrument_id    VARCHAR NOT NULL,
+    period_end       DATE NOT NULL,
+    period_kind      VARCHAR NOT NULL,      -- Q (the quarter) | YTD (fiscal year to date)
+    basis            VARCHAR,
+    metric           VARCHAR NOT NULL,
+    value            DOUBLE NOT NULL,
+    disseminated_at  TIMESTAMPTZ NOT NULL,
+    PRIMARY KEY (filing_id, period_kind, metric)
+);
+
+CREATE TABLE IF NOT EXISTS filed_segments (
+    filing_id        VARCHAR NOT NULL,
+    instrument_id    VARCHAR NOT NULL,
+    period_end       DATE NOT NULL,
+    basis            VARCHAR,
+    segment          VARCHAR NOT NULL,
+    revenue          DOUBLE,
+    result           DOUBLE,
+    disseminated_at  TIMESTAMPTZ NOT NULL,
+    PRIMARY KEY (filing_id, segment)
+);

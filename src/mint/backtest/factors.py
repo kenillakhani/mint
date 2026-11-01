@@ -290,6 +290,18 @@ def run_event_rows(panel: Panel, events: pd.DataFrame, hold: int, costs: CostMod
 
 
 # ---------------------------------------------------------------- registry (mirrors docs/hypotheses.md)
+def registry_iteration4() -> dict[str, list]:
+    """Mirrors the iteration-4 section of docs/hypotheses.md (pre-registered in commit 79b75c2)."""
+    h5 = [RankingConfig(v, v, 0.2) for v in ("rev_yoy", "ni_yoy", "fm_composite")]
+    h6 = [EventConfig(f"k{k:g}_H{H}", k, H) for k in (1.0, 2.0) for H in (21, 42)]
+    h7 = [RankingConfig(v, v, 0.2) for v in ("ttm_op_margin", "ttm_net_margin")]
+    h8 = [RankingConfig(v, v, 0.2) for v in ("earnings_yield", "sales_yield")]
+    return {"H5_fundamental_momentum": h5, "H6_sue_drift": h6, "H7_profitability": h7, "H8_value": h8}
+
+
+REGISTRIES = {"iteration3": lambda: registry(), "iteration4": lambda: registry_iteration4()}
+
+
 def registry() -> dict[str, list]:
     h1 = [RankingConfig(f"L{L}_S{S}_top{int(f * 100)}", f"mom_{L}_{S}", f) for L in (126, 252) for S in (0, 21) for f in (0.1, 0.2)]
     h2 = [RankingConfig(f"top{int(f * 100)}", "near_high", f) for f in (0.1, 0.2)]

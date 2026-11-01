@@ -5,13 +5,17 @@
   <td class="muted">[{{ r(st.ci95_pct[0]) }}, {{ r(st.ci95_pct[1]) }}]</td><td class="n">{{ r(st.t_stat) }}</td>
   {% else %}<td colspan="4" class="muted">–</td>{% endif %}{% endmacro %}
 {% block body %}
-{% if not run %}<div class="panel"><div class="body note">No hypothesis run yet: <code>mint hypotheses</code>.</div></div>{% else %}
+{% if not runs %}<div class="panel"><div class="body note">No hypothesis run yet: <code>mint hypotheses</code>.</div></div>{% endif %}
+{% for run in runs|reverse %}
+<h2 class="mono" style="font-size:13px; color:var(--accent); margin:14px 0 6px">{{ (run.registry or 'iteration3')|upper }} REGISTRY</h2>
 <div class="disclaimer">
   Pre-registered protocol: <code>docs/hypotheses.md</code> at commit <span class="mono">{{ run.registry_commit }}</span> (committed before the first run).
   Configurations are chosen on <b>train</b> only; validation and test are shown for every configuration for transparency but never used to choose.
   Excess = selected minus equal-weight eligible universe, same dates, same costs, next-open entry, fixed holding period.
   Universe: today's {{ run.index }} (survivorship-biased). Run {{ run.run_id }} · splits train ≤ {{ run.bounds.train_end }} · validation ≤ {{ run.bounds.validation_end }} · test after ·
-  panel {{ run.panel.sessions }} sessions × {{ run.panel.instruments }} stocks · {{ run.panel.earnings_events }} earnings events.
+  panel {{ run.panel.sessions }} sessions × {{ run.panel.instruments }} stocks · {{ run.panel.earnings_events }} events.
+  {% if run.diagnostics %}<br>Point-in-time fundamentals: {{ run.diagnostics.instruments_with_filings }} stocks with parsed NSE filings, {{ run.diagnostics.quarters }} quarters;
+  market-cap gate excluded {{ run.diagnostics.mcap_gate_excluded|length }} from H8{% if run.diagnostics.mcap_gate_excluded %} ({{ run.diagnostics.mcap_gate_excluded.keys()|join(', ') }}){% endif %}.{% endif %}
 </div>
 {% for name, h in run.results.items() %}
 <div class="panel" style="margin-bottom:12px">
@@ -40,13 +44,13 @@
   </div>
 </div>
 {% endfor %}
-{% endif %}
+{% endfor %}
 {% endblock %}
 {% block scripts %}
 <script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
 <script>
 const curves = {{ curves|tojson }};
-const bounds = {{ (run.bounds if run else {})|tojson }};
+const bounds = {{ (runs[0].bounds if runs else {})|tojson }};
 Object.entries(curves).forEach(([name, data]) => {
   const el = document.getElementById('c_' + name); if (!el) return;
   const chart = LightweightCharts.createChart(el, { autoSize: true, layout: { background: { color: '#12161b' }, textColor: '#7d8894' },

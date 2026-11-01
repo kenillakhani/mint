@@ -201,3 +201,91 @@ def run_earnings_ingest(index_name: str | None = None, limit: int = 60,
             failures.append(f"{inst.symbol}: {type(ex).__name__}: {str(ex)[:120]}")
         _log(echo, f"[{n}/{len(insts)}] {inst.symbol}")
     return rows, failures
+
+
+# canonical names used by analytics/fundamentals.py for income-statement lines from exchange filings
+FILED_TO_CANONICAL = {"revenue": "revenue", "operating_income": "operating_income", "ebitda": "ebitda", "ebit": "ebit",
+                      "pretax_income": "pretax_income", "net_income": "net_income", "eps_diluted": "eps_diluted",
+                      "eps_basic": "eps_basic", "finance_costs": "interest_expense", "exceptional_items": "unusual_items",
+                      "shares_outstanding": "shares_outstanding"}
+
+
+def run_results_ingest(index_name: str | None = None, since: date = date(2017, 4, 1), symbols: list[str] | None = None,
+                       echo: Callable[[str], None] | None = print) -> dict:
+    """NSE quarterly results XBRL -> filings / filed_financials / filed_segments, plus `financials` rows with
+    source='nse_xbrl' and available_at = exchange dissemination time (true point-in-time)."""
+    from mint.data import xbrl_results
+    cfg = load_config()
+    index_name = index_name or cfg["universe"]["index"]
+    nse = NseProvider()
+    run_id = f"results-{datetime.now(timezone.utc):%Y%m%dT%H%M%S}-{uuid.uuid4().hex[:6]}"
+    with connect() as con:
+        repo.start_run(con, run_id, "ingest_results", "nse_xbrl")
+        insts = repo.instruments(con, index_name)
+        done = {r[0] for r in con.execute("SELECT filing_id FROM filings WHERE status = 'parsed' AND parser_version = ?",
+                                          [xbrl_results.PARSER_VERSION]).fetchall()}
+    if symbols:
+        insts = [i for i in insts if i.symbol in set(symbols)]
+    stats = {"instruments": len(insts), "filings_parsed": 0, "filings_skipped_cached": 0, "filings_failed": 0,
+             "bank_format": 0, "failures": []}
+    for n, inst in enumerate(insts, 1):
+        try:
+            rows, _ = nse.results_filings(inst.symbol)
+        except Exception as e:
+            stats["failures"].append(f"{inst.symbol} list: {type(e).__name__}: {str(e)[:120]}")
+            continue
+        chosen = xbrl_results.choose_filings(rows, since)
+        for f in chosen:
+            if f["filing_id"] in done:
+                stats["filings_skipped_cached"] += 1
+                continue
+            status, warnings, parsed = "parsed", [], None
+            try:
+                parsed = xbrl_results.parse(nse.xbrl(f["xbrl_url"]))
+                warnings = parsed.warnings
+                if parsed.period_end != f["period_end"]:
+                    status = "failed"
+                    warnings.append(f"XBRL period {parsed.period_end} != listed {f['period_end']}")
+                elif not parsed.quarter:
+                    status = "failed"
+                    warnings.append("no mapped facts")
+            except Exception as e:
+                status, warnings = "failed", [f"{type(e).__name__}: {str(e)[:200]}"]
+            _store_filing(inst.instrument_id, f, parsed, status, warnings)
+            stats["filings_parsed" if status == "parsed" else "filings_failed"] += 1
+            stats["bank_format"] += int(bool(parsed and parsed.is_bank_format))
+        _log(echo, f"[{n}/{len(insts)}] {inst.symbol}: {len(chosen)} quarters since {since}")
+    with connect() as con:
+        repo.finish_run(con, run_id, "ok" if not stats["failures"] else "partial", stats["filings_parsed"],
+                        stats["filings_failed"] + len(stats["failures"]), "\n".join(stats["failures"][:50]))
+    return stats
+
+
+def _store_filing(iid: str, f: dict, parsed, status: str, warnings: list[str]) -> None:
+    from mint.data import xbrl_results
+    now = datetime.now(timezone.utc)
+    basis = (parsed.basis if parsed and parsed.basis else f["basis"])
+    with connect() as con:
+        con.execute("INSERT OR REPLACE INTO filings VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    [f["filing_id"], iid, f["source"], (parsed.period_start if parsed else None) or f["period_start"],
+                     f["period_end"], basis, f["audited"], f["disseminated_at"], f["xbrl_url"], status,
+                     xbrl_results.PARSER_VERSION, "; ".join(warnings)[:1000] or None, now, "live"])
+        if status != "parsed":
+            return
+        rows = [(f["filing_id"], iid, f["period_end"], kind, basis, m, float(v), f["disseminated_at"])
+                for kind, d in (("Q", parsed.quarter), ("YTD", parsed.ytd)) for m, v in d.items()]
+        con.executemany("INSERT OR REPLACE INTO filed_financials VALUES (?, ?, ?, ?, ?, ?, ?, ?)", rows)
+        segs = [(f["filing_id"], iid, f["period_end"], basis, s["name"][:200], s["revenue"], s["result"], f["disseminated_at"])
+                for s in parsed.segments if s["name"]]
+        if segs:
+            con.executemany("INSERT OR REPLACE INTO filed_segments VALUES (?, ?, ?, ?, ?, ?, ?, ?)", segs)
+        fin = [{"instrument_id": iid, "period_end": f["period_end"], "period_type": "Q", "statement": "income",
+                "metric": canon, "value": float(parsed.quarter[m]), "currency": "INR", "basis": basis or "unknown",
+                "source": "nse_xbrl", "source_field": m, "retrieved_at": now, "available_at": f["disseminated_at"],
+                "available_at_method": "exchange_dissemination", "origin": "live"}
+               for m, canon in FILED_TO_CANONICAL.items() if m in parsed.quarter]
+        if fin:
+            df = pd.DataFrame(fin)
+            con.register("_fin", df)
+            con.execute("INSERT OR REPLACE INTO financials BY NAME SELECT * FROM _fin")
+            con.unregister("_fin")

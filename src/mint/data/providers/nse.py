@@ -15,7 +15,7 @@ from datetime import date, datetime, timezone
 import pandas as pd
 
 from mint.core.models import DataOrigin, Instrument, Provenance
-from mint.data import normalize
+from mint.data import normalize, xbrl_results
 from mint.data.http import PoliteClient, raw_cache_dir
 
 ARCHIVES = "https://nsearchives.nseindia.com"
@@ -39,8 +39,30 @@ def instrument_from_row(symbol: str, name: str, industry: str | None, isin: str 
 class NseProvider:
     name = "nse"
 
-    def __init__(self, client: PoliteClient | None = None):
+    def __init__(self, client: PoliteClient | None = None, archive_client: PoliteClient | None = None):
         self.client = client or PoliteClient(min_interval=2.0, cache_dir=raw_cache_dir("nse"))
+        # static archive files (XBRL): immutable, cached gzip-compressed, 1 request/s
+        self.archive = archive_client or PoliteClient(min_interval=1.0, cache_dir=raw_cache_dir("nse"))
+
+    def _api(self, path: str, params: dict):
+        content = self.client.get(f"https://www.nseindia.com/api/{path}", params=params,
+                                  headers={"Accept": "application/json", "Referer": "https://www.nseindia.com/"})
+        return json.loads(content)
+
+    def results_filings(self, symbol: str) -> tuple[list[dict], Provenance]:
+        """Quarterly results filings from both eras: corporates-financial-results (to Dec-2024) and integrated
+        filings (2025+). Each row carries the exchange dissemination time and the XBRL URL."""
+        rows = xbrl_results.nse_results_list(self._api("corporates-financial-results",
+                                                       {"index": "equities", "period": "Quarterly", "symbol": symbol}))
+        rows += xbrl_results.nse_integrated_list(self._api("integrated-filing-results",
+                                                           {"index": "equities", "symbol": symbol,
+                                                            "type": "Integrated Filing- Financials"}))
+        return rows, Provenance(source="nse_results", source_ref=f"results filings {symbol}", retrieved_at=_now())
+
+    def xbrl(self, url: str) -> bytes:
+        if not url.startswith(ARCHIVES + "/"):
+            raise ValueError(f"refusing non-NSE-archive XBRL url {url!r}")
+        return self.archive.get(url, cache=True, compress=True)
 
     def index_constituents(self, index_name: str) -> tuple[list[Instrument], Provenance]:
         fname = INDEX_FILES.get(index_name.upper())
