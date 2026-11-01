@@ -63,6 +63,14 @@ def ingest_results(index: Optional[str] = None, since: str = "2017-04-01",
         typer.echo(f"  ! {f}")
 
 
+@app.command("ingest-market")
+def ingest_market(since: str = "2016-06-01", workers: int = 4) -> None:
+    """Full-market NSE EQ bhavcopy history + corporate actions + symbol changes (survivorship-safe universe)."""
+    from datetime import date as _date
+    from mint.pipeline.ingest import run_market_history_ingest
+    typer.echo(run_market_history_ingest(_date.fromisoformat(since), workers=workers, echo=typer.echo))
+
+
 @app.command()
 def analyze(index: Optional[str] = None) -> None:
     """Compute technicals, fundamentals, setups and scores for the universe."""
@@ -232,6 +240,16 @@ def portfolios(no_save: bool = False) -> None:
     typer.echo(f"\nrun {run['run_id']}  registry commit {run['registry_commit']}  costs {run['costs']}")
     for u, res in run["universes"].items():
         typer.echo(f"  {u}: decision {res['decision']}")
+
+
+@app.command("pit-test")
+def pit_test(no_save: bool = False) -> None:
+    """Survivorship-safe re-test on a point-in-time universe (docs/hypotheses.md, iteration 7)."""
+    from mint.backtest.pit_runner import run_pit
+    run = run_pit(echo=typer.echo, persist=not no_save)
+    typer.echo(f"\nrun {run['run_id']}  registry {run['registry_commit']}")
+    typer.echo(f"verdicts: {run['verdicts']}\nshrinkage: {run['shrinkage']}\nS2/S3: {run['S2_S3_status']['status']} "
+               f"({run['S2_S3_status']['with_parsed_filings']}/{run['S2_S3_status']['symbols_ever_in_PIT_ex100']} symbols with filings)")
 
 
 @app.command("hypotheses-show")

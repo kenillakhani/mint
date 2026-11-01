@@ -300,3 +300,51 @@ CREATE TABLE IF NOT EXISTS portfolio_runs (
     registry_commit  VARCHAR,
     payload          JSON NOT NULL
 );
+
+-- Full-market NSE end-of-day history (series EQ), unadjusted official prices (iteration 7).
+CREATE TABLE IF NOT EXISTS market_eod (
+    date          DATE NOT NULL,
+    symbol        VARCHAR NOT NULL,
+    isin          VARCHAR,
+    open          DOUBLE,
+    high          DOUBLE,
+    low           DOUBLE,
+    close         DOUBLE,
+    prev_close    DOUBLE,
+    volume        DOUBLE,
+    traded_value  DOUBLE,
+    trades        DOUBLE,
+    PRIMARY KEY (date, symbol)
+);
+
+CREATE TABLE IF NOT EXISTS market_eod_sessions (
+    date          DATE PRIMARY KEY,
+    source_url    VARCHAR NOT NULL,
+    rows          INTEGER NOT NULL,
+    retrieved_at  TIMESTAMPTZ NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS nse_corporate_actions (
+    symbol    VARCHAR NOT NULL,
+    isin      VARCHAR,
+    ex_date   DATE NOT NULL,
+    subject   VARCHAR NOT NULL,
+    kind      VARCHAR,
+    factor    DOUBLE,
+    PRIMARY KEY (symbol, ex_date, subject)
+);
+
+CREATE TABLE IF NOT EXISTS symbol_changes (
+    old_symbol   VARCHAR NOT NULL,
+    new_symbol   VARCHAR NOT NULL,
+    change_date  DATE NOT NULL,
+    PRIMARY KEY (old_symbol, new_symbol, change_date)
+);
+
+-- Survivorship-safe re-tests (docs/hypotheses.md, iteration 7): one row per run.
+CREATE TABLE IF NOT EXISTS pit_runs (
+    run_id           VARCHAR PRIMARY KEY,
+    created_at       TIMESTAMPTZ NOT NULL,
+    registry_commit  VARCHAR,
+    payload          JSON NOT NULL
+);

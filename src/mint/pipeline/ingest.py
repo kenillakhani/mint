@@ -400,3 +400,81 @@ def _store_filing(iid: str, f: dict, parsed, status: str, warnings: list[str], w
         con.register("_fin", df)
         con.execute("INSERT OR REPLACE INTO financials BY NAME SELECT * FROM _fin")
         con.unregister("_fin")
+
+
+def run_market_history_ingest(since: date = date(2016, 6, 1), until: date | None = None, workers: int = 4,
+                              echo: Callable[[str], None] | None = print) -> dict:
+    """Full-market EQ bhavcopy for every session since `since` (legacy format before Jul-2024, UDiFF after; each
+    falls back to the other on 404), NSE corporate actions month by month, and symbol changes. Resumable: sessions
+    already stored are skipped; downloads are cached."""
+    from concurrent.futures import ThreadPoolExecutor
+    from mint.data import market_history as mh
+    from mint.data.http import BlockedError, FetchError
+    nse = NseProvider()
+    until = until or date.today()
+    with connect(read_only=True) as con:
+        have = {r[0] for r in con.execute("SELECT date FROM market_eod_sessions").fetchall()}
+    days = [d.date() for d in pd.bdate_range(since, until) if d.date() not in have]
+    stats = {"sessions_new": 0, "holidays_or_missing": 0, "rows": 0, "actions": 0, "symbol_changes": 0}
+
+    def fetch(d: date):
+        urls = [mh.udiff_url(d), mh.legacy_url(d)] if d >= date(2024, 7, 1) else [mh.legacy_url(d), mh.udiff_url(d)]
+        for u in urls:
+            try:
+                content = nse.archive.get(u, cache=True)
+            except BlockedError:
+                raise
+            except FetchError as e:
+                if e.status == 404:
+                    continue
+                return d, None, f"{u}: {e}"
+            parse = mh.parse_udiff_bhavcopy if "BhavCopy_NSE_CM" in u else mh.parse_legacy_bhavcopy
+            return d, (u, parse(content)), None
+        return d, None, "404"
+
+    for start in range(0, len(days), 40):
+        chunk = days[start:start + 40]
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            results = list(pool.map(fetch, chunk))
+        with connect() as con:
+            for d, got, err in results:
+                if got is None:
+                    stats["holidays_or_missing"] += 1
+                    continue
+                url, df = got
+                if df.empty:
+                    continue
+                con.register("_eod", df)
+                con.execute("INSERT OR REPLACE INTO market_eod BY NAME SELECT * FROM _eod")
+                con.unregister("_eod")
+                con.execute("INSERT OR REPLACE INTO market_eod_sessions VALUES (?, ?, ?, ?)",
+                            [d, url, len(df), datetime.now(timezone.utc)])
+                stats["sessions_new"] += 1
+                stats["rows"] += len(df)
+        _log(echo, f"bhavcopy {chunk[0]}..{chunk[-1]}: total new sessions {stats['sessions_new']}")
+
+    # corporate actions, one API call per month (API rate: 2 s)
+    month = date(since.year, since.month, 1)
+    while month <= until:
+        nxt = date(month.year + (month.month == 12), month.month % 12 + 1, 1)
+        try:
+            items = nse._api("corporates-corporateActions", {"index": "equities", "from_date": f"{month:%d-%m-%Y}",
+                                                             "to_date": f"{(nxt - pd.Timedelta(days=1)):%d-%m-%Y}"})
+            ca = mh.parse_corporate_actions(items if isinstance(items, list) else [])
+            if not ca.empty:
+                with connect() as con:
+                    con.register("_ca", ca)
+                    con.execute("INSERT OR REPLACE INTO nse_corporate_actions BY NAME SELECT * FROM _ca")
+                    con.unregister("_ca")
+                stats["actions"] += len(ca)
+        except Exception as e:
+            _log(echo, f"corporate actions {month:%Y-%m}: {type(e).__name__}: {str(e)[:120]}")
+        month = nxt
+    _log(echo, f"corporate actions: {stats['actions']}")
+    sc = mh.parse_symbol_changes(nse.archive.get("https://nsearchives.nseindia.com/content/equities/symbolchange.csv"))
+    with connect() as con:
+        con.register("_sc", sc)
+        con.execute("INSERT OR REPLACE INTO symbol_changes BY NAME SELECT * FROM _sc")
+        con.unregister("_sc")
+    stats["symbol_changes"] = len(sc)
+    return stats
