@@ -123,20 +123,27 @@ def _norm(text: str) -> str:
     return " ".join(w for w in words if w not in {"ltd", "limited", "the", "pvt", "private"})
 
 
+def is_placeholder_link(link, focus_name: str = "") -> bool:
+    """A link the model filled in as a stand-in or 'removed' entry (observed: what='placeholder'/'none'/'x',
+    rationale 'Placeholder removed', or the focus company as its own counterparty). Accepts a model or a dict."""
+    get = link.get if isinstance(link, dict) else (lambda k: getattr(link, k))
+    what, rationale, cp = (str(get(k) or "").strip() for k in ("what", "rationale", "counterparty"))
+    focus = _norm(focus_name)
+    return (what.lower() in _PLACEHOLDERS or cp.lower() in _PLACEHOLDERS or len(rationale) < 10
+            or "placeholder" in f"{what} {rationale} {cp}".lower() or bool(focus and _norm(cp) == focus))
+
+
+def usable_links(links: list, focus_name: str = "") -> list:
+    return [l for l in links if not is_placeholder_link(l, focus_name)]
+
+
 def _check_company_graph(out: CompanyGraph, inputs: dict) -> list[str]:
-    """Reject degenerate outputs (observed in the v1 pilot: a single self-referencing placeholder link)."""
-    problems = []
-    focus = _norm(inputs.get("company_name", ""))
-    placeholders = [l.counterparty for l in out.links
-                    if l.what.strip().lower() in _PLACEHOLDERS or len(l.rationale.strip()) < 10
-                    or l.counterparty.strip().lower() in _PLACEHOLDERS]
-    if placeholders:
-        problems.append(f"placeholder links: {', '.join(placeholders[:5])}")
-    if focus and any(_norm(l.counterparty) == focus for l in out.links):
-        problems.append("focus company listed as its own counterparty")
-    if len(out.links) < _MIN_LINKS:
-        problems.append(f"only {len(out.links)} links (< {_MIN_LINKS}): likely truncated or degenerate output")
-    return problems
+    """Reject degenerate outputs only: placeholder links are dropped at write time (one stand-in row must not
+    discard an otherwise good map), but fewer than _MIN_LINKS real links means a truncated or empty answer."""
+    n = len(usable_links(out.links, inputs.get("company_name", "")))
+    if n < _MIN_LINKS:
+        return [f"only {n} usable links (< {_MIN_LINKS}) after dropping placeholders: likely truncated or degenerate"]
+    return []
 
 
 @dataclass(frozen=True)

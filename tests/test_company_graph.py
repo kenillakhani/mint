@@ -396,7 +396,7 @@ def test_post_validation_rejects_degenerate_output_and_batch_retries_once(db):
               "segment_basis": "c", "segment_period": "p", "peers": "-", "announcements": "-"}
     degenerate = {"aliases": ["L&T"], "units": [], "data_gaps": ["incomplete"], "links": [
         _link("Larsen & Toubro Ltd.", "competitor", None, what="x", rationale="x")]}
-    with pytest.raises(AIError, match="placeholder links.*own counterparty.*only 1 links"):
+    with pytest.raises(AIError, match="only 0 usable links"):
         run_task(None, "company_graph", inputs, provider=FakeProvider(default=degenerate))
 
     class Flaky(FakeProvider):
@@ -411,6 +411,45 @@ def test_post_validation_rejects_degenerate_output_and_batch_retries_once(db):
     with connect() as con:
         assert [r[0] for r in con.execute("SELECT status FROM ai_calls WHERE task = 'company_graph' "
                                           "ORDER BY started_at").fetchall()][-2:] == ["invalid_output", "ok"]
+
+
+def test_placeholder_rows_are_dropped_not_fatal(db):
+    """Observed in the NIFTY 500 run: the model 'removes' a link by writing what='placeholder' / rationale
+    'Placeholder removed'. That row is dropped at write time; the rest of the map is kept."""
+    from mint.ai.service import run_task
+    inputs = {"company_name": "Reliance Industries Ltd.", "symbol": "RELIANCE", "industry": "I", "segments": "-",
+              "segment_basis": "c", "segment_period": "p", "peers": "-", "announcements": "-"}
+    stand_in = _link("Hindustan Coca-Cola Beverages Private Limited", "competitor", None, kind="private",
+                     what="none", rationale="Placeholder removed in practice.")
+    out_in = {**RELIANCE_OUT, "links": RELIANCE_OUT["links"] + [stand_in]}
+    out, meta = run_task(None, "company_graph", inputs, provider=FakeProvider(default=out_in))
+    with connect() as con:
+        _seed(con)
+    st = cg.write_result("NSE:RELIANCE", "Reliance Industries Ltd.", out, meta)
+    assert st["dropped_placeholders"] == 1
+    with connect() as con:
+        names = {r[0] for r in con.execute("SELECT name FROM entities").fetchall()}
+    assert "Hindustan Coca-Cola Beverages Private Limited" not in names
+
+
+def test_connect_waits_out_a_busy_database(db, monkeypatch):
+    import duckdb
+    from mint.storage import db as dbmod
+    real, calls = duckdb.connect, {"n": 0}
+
+    def flaky(path, read_only=False):
+        calls["n"] += 1
+        if calls["n"] < 3:
+            raise duckdb.IOException('Could not set lock on file "x": Conflicting lock is held')
+        return real(path, read_only=read_only)
+    monkeypatch.setattr(dbmod.duckdb, "connect", flaky)
+    with dbmod.connect(wait_seconds=5) as con:
+        assert con.execute("SELECT 1").fetchone()[0] == 1
+    assert calls["n"] == 3
+    calls["n"] = -100
+    with pytest.raises(RuntimeError, match="within 0s"):
+        with dbmod.connect(wait_seconds=0.2):
+            pass
 
 
 def test_composite_counterparty_skipped_and_parenthetical_names_match():

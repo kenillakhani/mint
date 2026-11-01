@@ -43,7 +43,7 @@ def _session(con):
         yield con
         return
     from mint.storage.db import connect
-    with connect() as c:
+    with connect(wait_seconds=120) as c:  # the log row carries a paid result; wait out other writers
         yield c
 
 

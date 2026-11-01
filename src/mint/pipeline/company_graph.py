@@ -19,7 +19,7 @@ from typing import Callable
 
 from mint.ai.provider import AIError, AIProvider
 from mint.ai.service import provider_from_config, run_task
-from mint.ai.tasks import TASKS
+from mint.ai.tasks import TASKS, usable_links
 from mint.graph import store as graph
 from mint.graph.query import built
 from mint.graph.resolve import GraphPlan, SecurityMaster, plan_company_graph
@@ -140,13 +140,20 @@ def build_one(instrument_id: str, provider: AIProvider | None = None, use_cache:
     return write_result(instrument_id, inputs["company_name"], out, meta)
 
 
+WRITE_WAIT_S = 180  # a paid AI result must outlast another process's brief lock (web server, analyze)
+
+
 def write_result(instrument_id: str, name: str, out: dict, meta: dict) -> dict:
     created_by = created_by_for(meta)
-    with connect() as con:
+    links = out.get("links") or []
+    kept = usable_links(links, name)
+    out = {**out, "links": kept}
+    with connect(wait_seconds=WRITE_WAIT_S) as con:
         master = SecurityMaster.from_db(con)
         plan = plan_company_graph(instrument_id, name, out, master, created_by)
         withdrawn = apply_plan(con, plan, meta)
-    return {**plan.stats, "withdrawn": withdrawn, "created_by": created_by, "meta": meta}
+    return {**plan.stats, "dropped_placeholders": len(links) - len(kept), "withdrawn": withdrawn,
+            "created_by": created_by, "meta": meta}
 
 
 # ------------------------------------------------------------------ batch
@@ -184,7 +191,7 @@ def select_focus(con, symbols: list[str] | None, index: str | None, limit: int |
 def build_batch(symbols: list[str] | None = None, index: str | None = None, limit: int | None = None,
                 workers: int = 3, force: bool = False, dry_run: bool = False, provider: AIProvider | None = None,
                 echo: Callable[[str], None] = print) -> dict:
-    with connect() as con:
+    with connect(wait_seconds=WRITE_WAIT_S) as con:
         ids, notes = select_focus(con, symbols, index, limit)
         done = built(con)
         todo = [i for i in ids if force or i not in done]
