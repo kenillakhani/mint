@@ -270,6 +270,8 @@ def run_results_ingest(index_name: str | None = None, since: date = date(2017, 4
                 _log(echo, f"circuit breaker tripped at {inst.symbol}: {blocked}")
                 break
         cons_parsed: set = set()
+        wcon_ctx = connect()            # one write connection per instrument (opening one per filing cost ~0.5 s)
+        wcon = wcon_ctx.__enter__()
         for (period_end, basis), options in cands.items():
             if any(o["filing_id"] in done for o in options):
                 stats["filings_skipped_cached"] += 1
@@ -295,7 +297,7 @@ def run_results_ingest(index_name: str | None = None, since: date = date(2017, 4
                     status, warnings = "failed", [f"{type(e).__name__}: {str(e)[:200]}"]
                 # the `financials` table (live analysis) keeps one basis per period: consolidated when it parsed
                 to_fin = status == "parsed" and (basis == "consolidated" or period_end not in cons_parsed)
-                _store_filing(inst.instrument_id, f, parsed, status, warnings, write_financials=to_fin)
+                _store_filing(inst.instrument_id, f, parsed, status, warnings, write_financials=to_fin, con=wcon)
                 if status == "parsed" and basis == "consolidated":
                     cons_parsed.add(period_end)
                 stats["filings_parsed" if status == "parsed" else "filings_failed"] += 1
@@ -306,6 +308,7 @@ def run_results_ingest(index_name: str | None = None, since: date = date(2017, 4
                 stats["failures"].append(f"STOPPED (circuit breaker): {blocked}")
                 _log(echo, f"circuit breaker tripped at {inst.symbol}: {blocked}")
                 break
+        wcon_ctx.__exit__(None, None, None)
         _log(echo, f"[{n}/{len(insts)}] {inst.symbol}: {len({k[0] for k in cands})} quarters since {since}")
     with connect() as con:
         repo.finish_run(con, run_id, "ok" if not stats["failures"] else "partial", stats["filings_parsed"],
@@ -339,6 +342,14 @@ def _stored_lists(iid: str, max_age_days: int) -> list[dict] | None:
              "symbol": None, "is_bank": False, "revised": False} for r in df.itertuples()]
 
 
+def _bulk(con, table: str, df: pd.DataFrame) -> None:
+    if df.empty:
+        return
+    con.register("_bulk_rows", df)
+    con.execute(f"INSERT OR REPLACE INTO {table} BY NAME SELECT * FROM _bulk_rows")
+    con.unregister("_bulk_rows")
+
+
 def _store_listed(iid: str, filings: list[dict]) -> None:
     from mint.data import xbrl_results
     now = datetime.now(timezone.utc)
@@ -349,37 +360,43 @@ def _store_listed(iid: str, filings: list[dict]) -> None:
                          for f in filings])
 
 
-def _store_filing(iid: str, f: dict, parsed, status: str, warnings: list[str], write_financials: bool = True) -> None:
+def _store_filing(iid: str, f: dict, parsed, status: str, warnings: list[str], write_financials: bool = True,
+                  con=None) -> None:
+    if con is None:
+        with connect() as c:
+            return _store_filing(iid, f, parsed, status, warnings, write_financials, con=c)
     from mint.data import xbrl_results
     now = datetime.now(timezone.utc)
     basis = (parsed.basis if parsed and parsed.basis else f["basis"])
-    with connect() as con:
-        con.execute("INSERT OR REPLACE INTO filings VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    [f["filing_id"], iid, f["source"], (parsed.period_start if parsed else None) or f["period_start"],
-                     f["period_end"], basis, f["audited"], f["disseminated_at"], f["xbrl_url"], status,
-                     xbrl_results.PARSER_VERSION, "; ".join(warnings)[:1000] or None, now, "live"])
-        # never leave values from an earlier parse of this filing/period behind
-        con.execute("DELETE FROM filed_financials WHERE filing_id = ?", [f["filing_id"]])
-        con.execute("DELETE FROM filed_segments WHERE filing_id = ?", [f["filing_id"]])
-        if status != "parsed":
-            return
-        if write_financials:
-            con.execute("DELETE FROM financials WHERE instrument_id = ? AND period_end = ? AND source = 'nse_xbrl'",
-                        [iid, f["period_end"]])
-        rows = [(f["filing_id"], iid, f["period_end"], kind, basis, m, float(v), f["disseminated_at"])
-                for kind, d in (("Q", parsed.quarter), ("YTD", parsed.ytd)) for m, v in d.items()]
-        con.executemany("INSERT OR REPLACE INTO filed_financials VALUES (?, ?, ?, ?, ?, ?, ?, ?)", rows)
-        segs = [(f["filing_id"], iid, f["period_end"], basis, s["name"][:200], s["revenue"], s["result"], f["disseminated_at"])
-                for s in parsed.segments if s["name"]]
-        if segs:
-            con.executemany("INSERT OR REPLACE INTO filed_segments VALUES (?, ?, ?, ?, ?, ?, ?, ?)", segs)
-        fin = [{"instrument_id": iid, "period_end": f["period_end"], "period_type": "Q", "statement": "income",
-                "metric": canon, "value": float(parsed.quarter[m]), "currency": "INR", "basis": basis or "unknown",
-                "source": "nse_xbrl", "source_field": m, "retrieved_at": now, "available_at": f["disseminated_at"],
-                "available_at_method": "exchange_dissemination", "origin": "live"}
-               for m, canon in FILED_TO_CANONICAL.items() if m in parsed.quarter]
-        if fin and write_financials:
-            df = pd.DataFrame(fin)
-            con.register("_fin", df)
-            con.execute("INSERT OR REPLACE INTO financials BY NAME SELECT * FROM _fin")
-            con.unregister("_fin")
+    con.execute("INSERT OR REPLACE INTO filings VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                [f["filing_id"], iid, f["source"], (parsed.period_start if parsed else None) or f["period_start"],
+                 f["period_end"], basis, f["audited"], f["disseminated_at"], f["xbrl_url"], status,
+                 xbrl_results.PARSER_VERSION, "; ".join(warnings)[:1000] or None, now, "live"])
+    # never leave values from an earlier parse of this filing/period behind
+    con.execute("DELETE FROM filed_financials WHERE filing_id = ?", [f["filing_id"]])
+    con.execute("DELETE FROM filed_segments WHERE filing_id = ?", [f["filing_id"]])
+    if status != "parsed":
+        return
+    if write_financials:
+        con.execute("DELETE FROM financials WHERE instrument_id = ? AND period_end = ? AND source = 'nse_xbrl'",
+                    [iid, f["period_end"]])
+    rows = pd.DataFrame([(f["filing_id"], iid, f["period_end"], kind, basis, m, float(v), f["disseminated_at"])
+                         for kind, d in (("Q", parsed.quarter), ("YTD", parsed.ytd)) for m, v in d.items()],
+                        columns=["filing_id", "instrument_id", "period_end", "period_kind", "basis", "metric", "value",
+                                 "disseminated_at"])
+    _bulk(con, "filed_financials", rows)
+    segs = pd.DataFrame([(f["filing_id"], iid, f["period_end"], basis, s["name"][:200], s["revenue"], s["result"],
+                          f["disseminated_at"]) for s in parsed.segments if s["name"]],
+                        columns=["filing_id", "instrument_id", "period_end", "basis", "segment", "revenue", "result",
+                                 "disseminated_at"]).drop_duplicates(["filing_id", "segment"])
+    _bulk(con, "filed_segments", segs)
+    fin = [{"instrument_id": iid, "period_end": f["period_end"], "period_type": "Q", "statement": "income",
+            "metric": canon, "value": float(parsed.quarter[m]), "currency": "INR", "basis": basis or "unknown",
+            "source": "nse_xbrl", "source_field": m, "retrieved_at": now, "available_at": f["disseminated_at"],
+            "available_at_method": "exchange_dissemination", "origin": "live"}
+           for m, canon in FILED_TO_CANONICAL.items() if m in parsed.quarter]
+    if fin and write_financials:
+        df = pd.DataFrame(fin)
+        con.register("_fin", df)
+        con.execute("INSERT OR REPLACE INTO financials BY NAME SELECT * FROM _fin")
+        con.unregister("_fin")
