@@ -22,6 +22,12 @@
 - **Screener / Watchlist:** Signal column (the strongest current idea per stock); "Live setups" and "Setting up"
   presets. **News:** the ripple panel lists tradable companies first.
 - Today's live candle on every chart.
+- **Charts:** hover legend with change and % versus the previous close and volume; dashed crosshair with axis
+  labels; horizontal-line and trend-line tools (saved per stock, undo / clear); measure tool and Shift-drag
+  measuring (points, %, bars); range buttons fixed (bar-count ranges re-applied after auto-sizing).
+- **Graph physics** (d3-force): nodes burst out from the focus and settle, follow a dragged node on springs, ease
+  back on release and float gently while idle (off under reduced motion); the ecosystem layout keeps a soft pull to
+  each side; labels hide when zoomed far out. Replaces the static preset and fcose layouts.
 
 ### Changed
 - Header: Ideas tab; the 1-5 number hints and hotkeys are gone.

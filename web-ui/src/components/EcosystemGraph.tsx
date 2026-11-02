@@ -1,10 +1,12 @@
 import cytoscape, { type Core, type ElementDefinition, type EventObject } from "cytoscape";
-import fcose from "cytoscape-fcose";
+import { forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY, type Simulation, type SimulationLinkDatum, type SimulationNodeDatum } from "d3-force";
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import type { GEdge, GNode, Graph } from "../lib/api";
 import { isNum } from "../lib/format";
 
-cytoscape.use(fcose);
+type SimNode = SimulationNodeDatum & { id: string; r: number; tx?: number; ty?: number; phase: number; amp: number; speed: number };
+type SimLink = SimulationLinkDatum<SimNode> & { focusEdge: boolean; s: number };
+const reducedMotion = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 export type Selection = { kind: "node"; id: string } | { kind: "edge"; id: string } | null;
 export type GraphHandle = { fit: () => void; png: () => string | undefined; zoom: (f: number) => void };
@@ -188,21 +190,6 @@ function ecosystemPositions(g: Graph): Map<string, { x: number; y: number }> {
   return pos;
 }
 
-function sectorLabels(g: Graph): ElementDefinition[] {
-  const side = sides(g);
-  const counts = new Map<Side, number>();
-  side.forEach((s) => counts.set(s, (counts.get(s) || 0) + 1));
-  const nUnits = counts.get("unit") || 0;
-  const inner = (nUnits ? Math.max(150, nUnits * 24) + 230 : 330) - 95;
-  const arcs = sectorArcs(counts);
-  return (Object.keys(arcs) as Arc[]).filter((s) => s !== "industry").map((s) => {
-    const [a0, a1] = arcs[s]!;
-    const a = ((a0 + a1) / 2) * (Math.PI / 180);
-    return { group: "nodes", data: { id: `__label_${s}`, label: `${SIDE_LABEL[s]} · ${counts.get(s)}`.toUpperCase() }, classes: "sector",
-      position: { x: Math.cos(a) * inner * STRETCH, y: Math.sin(a) * inner }, selectable: false, grabbable: false } as ElementDefinition;
-  });
-}
-
 const tint = (chg: number | null | undefined) => {
   if (!isNum(chg) || chg === 0) return "#ffffff";
   const a = Math.min(Math.abs(chg) / 4, 1);
@@ -236,7 +223,7 @@ function elements(g: Graph, impact: Impact | null, layout: Layout): ElementDefin
     data: { id: e.id, source: e.source, target: e.target, label: e.label, w: 1 + (e.strength || 0.5) * 3.2 },
     classes: [`sign-${e.sign}`, e.confidence < 0.5 ? "weak" : "", layout === "ecosystem" && e.source !== g.focus && e.target !== g.focus ? "peer" : "", RIVAL.has(e.rel_type) || ALLY.has(e.rel_type) ? "sym" : "dir", e.rel_type === "industry_member" ? "industry-edge" : "", e.rel_type === "subsidiary_of" ? "unit-edge" : ""].join(" "),
   }));
-  return [...(layout === "ecosystem" ? sectorLabels(g) : []), ...nodes, ...edges];
+  return [...nodes, ...edges];
 }
 
 const STYLE: cytoscape.StylesheetStyle[] = [
@@ -245,6 +232,7 @@ const STYLE: cytoscape.StylesheetStyle[] = [
     label: "data(label)", "font-family": "Bricolage Grotesque, system-ui", "font-size": 12, "font-weight": 600, color: "#000",
     "text-valign": "bottom", "text-margin-y": 6, "text-background-color": "#f2f2f4", "text-background-opacity": 0.85,
     "text-background-padding": "2px", "text-background-shape": "roundrectangle", "transition-property": "opacity, border-width", "transition-duration": 200,
+    "min-zoomed-font-size": 7,
   } as any },
   { selector: "node.unlisted", style: { "border-style": "dashed", "font-weight": 400, color: "#202020", "text-wrap": "ellipsis", "text-max-width": "110px" } as any },
   { selector: "node.business_unit", style: { shape: "round-rectangle", "background-color": "#f2f2f4", "border-color": "#000", "border-style": "solid", "font-weight": 600 } as any },
@@ -324,17 +312,70 @@ export const EcosystemGraph = forwardRef<GraphHandle, {
     return () => c.destroy();
   }, []);
 
+  // Live physics (d3-force) drives node positions: nodes burst out from the focus, settle, follow a dragged node on
+  // springs and drift gently while idle. In the ecosystem layout a soft pull keeps each node on its side.
   useEffect(() => {
     const c = cy.current;
     if (!c) return;
     c.elements().remove();
-    c.add(elements(graph, impact, layout));
-    const opts = layout === "ecosystem"
-      ? { name: "preset", fit: true, padding: 40, animate: false }
-      : { name: "fcose", quality: "proof", animate: true, animationDuration: 500, randomize: true, nodeRepulsion: 9000, idealEdgeLength: 120, nodeSeparation: 90, padding: 40 };
-    const l = c.layout(opts as any);
-    l.one("layoutstop", () => shift(c));
-    l.run();
+    const targets = layout === "ecosystem" ? ecosystemPositions(graph) : null;
+    const els = elements(graph, impact, layout).map((el) => (el.group === "nodes" && !String(el.classes || "").includes("sector")
+      ? { ...el, position: { x: (Math.random() - 0.5) * 30, y: (Math.random() - 0.5) * 30 } } : el));
+    c.add(els);
+    const calm = reducedMotion();
+    const nodes: SimNode[] = graph.nodes.map((n) => {
+      const t = targets?.get(n.id);
+      const el = c.getElementById(n.id);
+      return { id: n.id, x: el.position("x"), y: el.position("y"), r: (Number(el.data("size")) || 34) / 2, tx: t?.x, ty: t?.y,
+        phase: Math.random() * Math.PI * 2, amp: calm || n.id === graph.focus ? 0 : 3 + Math.random() * 3, speed: 0.45 + Math.random() * 0.5 };
+    });
+    const byId = new Map(nodes.map((n) => [n.id, n]));
+    const focus = byId.get(graph.focus);
+    if (focus) { focus.fx = 0; focus.fy = 0; }
+    const links: SimLink[] = graph.edges.filter((e) => byId.has(e.source) && byId.has(e.target))
+      .map((e) => ({ source: e.source, target: e.target, focusEdge: e.source === graph.focus || e.target === graph.focus, s: e.strength || 0.5 }));
+    const sim: Simulation<SimNode, SimLink> = forceSimulation(nodes)
+      .force("link", forceLink<SimNode, SimLink>(links).id((d) => d.id)
+        .distance((l) => (l.focusEdge ? 170 + (1 - l.s) * 120 : 240)).strength((l) => (l.focusEdge ? 0.22 : 0.025)))
+      .force("charge", forceManyBody<SimNode>().strength(-430).distanceMax(1100))
+      .force("collide", forceCollide<SimNode>((d) => d.r + 24).strength(0.9))
+      .force("x", forceX<SimNode>((d) => d.tx ?? 0).strength(targets ? 0.09 : 0.03))
+      .force("y", forceY<SimNode>((d) => d.ty ?? 0).strength(targets ? 0.09 : 0.03))
+      .velocityDecay(0.32).alphaDecay(0.022);
+
+    // one render loop: physics position plus a small idle float
+    let raf = 0, fitted = false;
+    const t0 = performance.now();
+    const frame = (now: number) => {
+      const t = (now - t0) / 1000;
+      c.batch(() => nodes.forEach((n) => {
+        const el = c.getElementById(n.id);
+        if (el.empty() || el.grabbed()) return;
+        el.position({ x: (n.x || 0) + Math.sin(t * n.speed + n.phase) * n.amp, y: (n.y || 0) + Math.cos(t * n.speed * 0.8 + n.phase) * n.amp });
+      }));
+      if (!fitted && now - t0 > 1100) { fitted = true; c.animate({ fit: { eles: c.elements(), padding: 40 } }, { duration: 350, complete: () => shift(c) }); }
+      if (!calm || sim.alpha() > sim.alphaMin()) raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+
+    const onGrab = (e: EventObject) => { const n = byId.get(e.target.id()); if (!n) return; const p = e.target.position(); n.fx = p.x; n.fy = p.y; sim.alphaTarget(0.3).restart(); };
+    const onDrag = (e: EventObject) => { const n = byId.get(e.target.id()); if (!n) return; const p = e.target.position(); n.fx = p.x; n.fy = p.y; };
+    const onFree = (e: EventObject) => {
+      const n = byId.get(e.target.id());
+      if (n && n.id !== graph.focus) { n.fx = null; n.fy = null; }
+      sim.alphaTarget(0);
+      if (calm) raf = requestAnimationFrame(frame);
+    };
+    c.on("grab", "node", onGrab);
+    c.on("drag", "node", onDrag);
+    c.on("free", "node", onFree);
+    return () => {
+      sim.stop();
+      cancelAnimationFrame(raf);
+      c.off("grab", "node", onGrab);
+      c.off("drag", "node", onDrag);
+      c.off("free", "node", onFree);
+    };
   }, [graph, layout, impact]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
