@@ -4,12 +4,12 @@ import { DataGrid, type Sort } from "../components/DataGrid";
 import { EcosystemGraph, foldUnits, sides, SIDE_LABEL, type Selection } from "../components/EcosystemGraph";
 import { Icon } from "../components/Icon";
 import { NewsFeed, NewsSheet } from "../components/News";
-import { PriceChart } from "../components/PriceChart";
+import { PriceChart, type Level } from "../components/PriceChart";
 import { ErrorBox, Loading, Notes, Sheet, Star } from "../components/bits";
-import { api, type Company as C, type GEdge, type Graph, type NewsItem } from "../lib/api";
+import { api, type Company as C, type GEdge, type Graph, type Idea, type NewsItem } from "../lib/api";
 import { FIELD_BY_KEY, type Field } from "../lib/columns";
 import { cls, cr, isNum, num, pct, titleCase } from "../lib/format";
-import { useFetch, useLiveEvents } from "../lib/hooks";
+import { useFetch, useLiveEvents, useStored } from "../lib/hooks";
 import { useUniverse } from "../lib/universe";
 
 const TABS = ["Overview", "Ecosystem", "Financials", "News", "Technicals"] as const;
@@ -99,15 +99,30 @@ export function Company() {
 
 function Overview({ c, goTab }: { c: C; goTab: (t: Tab) => void }) {
   const nav = useNavigate();
+  const { bySymbol } = useUniverse();
   const [sort, setSort] = useState<Sort>([{ key: "mcap", dir: -1 }]);
+  const peers = useMemo(() => c.peers.map((p) => bySymbol.get(p.symbol) || p), [c.peers, bySymbol]);
+  const ideas = useFetch((s) => api.ideas(s), [c.symbol]);
+  const mine = useMemo(() => (ideas.data?.ideas || []).filter((i) => i.symbol === c.symbol), [ideas.data, c.symbol]);
+  const levels: Level[] = useMemo(() => {
+    const p = mine.find((i) => i.plan)?.plan;
+    if (p) return [
+      ...(isNum(p.entry) ? [{ price: p.entry, label: "Entry", kind: "entry" as const }] : []),
+      ...(isNum(p.stop) ? [{ price: p.stop, label: "Stop", kind: "stop" as const }] : []),
+      ...p.targets.map((t, k) => ({ price: t.price, label: `T${k + 1}`, kind: "target" as const })),
+    ];
+    const w = mine.find((i) => i.kind === "watch" && isNum(i.trigger_level));
+    return w ? [{ price: w.trigger_level!, label: "Trigger", kind: "trigger" as const }] : [];
+  }, [mine]);
   const peerCols = useMemo(() => ["symbol", "name", "ltp", "chg", "r3m", "mcap", "pe", "roe", "rev_yoy", "links"].map((k) => FIELD_BY_KEY.get(k)!) as Field[], []);
   const t = c.analysis?.technicals;
   const f = c.analysis?.fundamentals;
   const r = c.row;
   return (
     <div className="grid">
+      {mine.length > 0 && <CompanyIdeas ideas={mine} evidence={ideas.data!.evidence} />}
       <div className="split">
-        <section className="card"><PriceChart symbol={c.symbol} height={400} /></section>
+        <section className="card"><PriceChart symbol={c.symbol} height={400} levels={levels} /></section>
         <section className="card">
           <div className="card-head"><h3>Key stats</h3></div>
           <div className="stats">
@@ -139,9 +154,12 @@ function Overview({ c, goTab }: { c: C; goTab: (t: Tab) => void }) {
         <section className="card flush">
           <div className="card-head">
             <h3>Ecosystem</h3>
-            <button className="dot-link" onClick={() => goTab("Ecosystem")}><span>All connections</span></button>
+            <div className="row" style={{ gap: 14 }}>
+              <button className="dot-link" onClick={() => goTab("Ecosystem")}><span>All connections</span></button>
+              <button className="dot-link" onClick={() => nav(`/graph/NSE:${c.symbol}`)}><span>Open canvas</span></button>
+            </div>
           </div>
-          <EcosystemTab symbol={c.symbol} />
+          <EcosystemSummary symbol={c.symbol} />
         </section>
         <section className="card" style={{ display: "flex", flexDirection: "column", maxHeight: 560 }}>
           <div className="card-head" style={{ marginBottom: 0 }}><h3>Latest news</h3><button className="dot-link" onClick={() => goTab("News")}><span>All news</span></button></div>
@@ -151,9 +169,105 @@ function Overview({ c, goTab }: { c: C; goTab: (t: Tab) => void }) {
 
       <section className="card flush">
         <div className="card-head" style={{ paddingBottom: 12 }}><h3>Peers in {c.industry || "industry"}</h3></div>
-        <DataGrid rows={c.peers} cols={peerCols} sort={sort} onSort={setSort} rowKey={(p) => p.symbol} selected={c.symbol}
+        <DataGrid rows={peers} cols={peerCols} sort={sort} onSort={setSort} rowKey={(p) => p.symbol} selected={c.symbol}
           onRow={(p) => nav(`/c/${p.symbol}`)} height={Math.min(420, 40 + c.peers.length * 34)} />
       </section>
+    </div>
+  );
+}
+
+const RISK_KEY = "mint.ideas.risk";
+
+/** This stock's live ideas: setup plans with position size, watch triggers, catalysts, triggers, screens. */
+function CompanyIdeas({ ideas, evidence }: { ideas: Idea[]; evidence: Record<string, { verdict: string; label: string }> }) {
+  const nav = useNavigate();
+  const [risk] = useStored(RISK_KEY, 10000);
+  return (
+    <section className="card">
+      <div className="card-head">
+        <div className="row" style={{ gap: 10 }}><i className="live-dot on" /><h3>Ideas on this stock</h3><span className="label muted">{ideas.length}</span></div>
+        <button className="dot-link" onClick={() => nav(`/ideas?open=${encodeURIComponent(ideas[0].id)}&kind=${ideas[0].kind}`)}><span>Open in Ideas</span></button>
+      </div>
+      <div className="idea-strip">
+        {ideas.slice(0, 4).map((i) => {
+          const p = i.plan;
+          const qty = p && isNum(p.entry) && isNum(p.stop) && p.entry > p.stop ? Math.floor(risk / (p.entry - p.stop)) : null;
+          const ev = evidence[i.evidence];
+          return (
+            <div key={i.id} className="idea-card" onClick={() => nav(`/ideas?open=${encodeURIComponent(i.id)}&kind=${i.kind}`)}>
+              <div className="row between" style={{ marginBottom: 6 }}>
+                <span className={`badge ${i.kind === "setup" ? "ink" : i.direction === "long" ? "up" : i.direction === "short" ? "dn" : ""}`}>{i.title}</span>
+                {ev && <span className="micro faint" title={ev.label}>{ev.verdict === "edge" ? "tested · edge" : ev.verdict === "no_edge" ? "tested · no edge" : "untested"}</span>}
+              </div>
+              {p ? (
+                <>
+                  <div className="row between label">
+                    <span><span className="faint">Entry </span><b className="num">{num(p.entry)}</b></span>
+                    <span><span className="faint">Stop </span><b className="num dn">{num(p.stop)}</b></span>
+                    <span><span className="faint">T1 </span><b className="num up">{num(p.targets[0]?.price)}</b></span>
+                  </div>
+                  <div className="row between label" style={{ marginTop: 4 }}>
+                    <span><span className="faint">R:R </span><b className="num">{isNum(p.rr_net) ? p.rr_net.toFixed(2) : "–"}</b></span>
+                    <span><span className="faint">Qty </span><b className="num">{qty?.toLocaleString("en-IN") ?? "–"}</b></span>
+                    <span className="faint">{i.qualifying ? "qualifying" : p.filter_label}</span>
+                  </div>
+                </>
+              ) : <div className="label muted" style={{ display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{i.detail}</div>}
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+/** Overview-sized ecosystem: the strongest links per side, readable at a glance. */
+function EcosystemSummary({ symbol }: { symbol: string }) {
+  const nav = useNavigate();
+  const { bySymbol } = useUniverse();
+  const { data, loading } = useFetch((s) => api.graph(`NSE:${symbol}`, { depth: 1 }, s), [symbol]);
+  const cols = useMemo(() => {
+    if (!data) return [];
+    const g = foldUnits({ ...data, edges: data.edges.filter((e) => e.rel_type !== "industry_member"), nodes: data.nodes.filter((n) => n.type !== "industry") });
+    const side = sides(g);
+    const byId = new Map(g.nodes.map((n) => [n.id, n]));
+    const m = new Map<string, { id: string; e: GEdge }[]>();
+    g.edges.forEach((e) => {
+      const other = e.source === g.focus ? e.target : e.target === g.focus ? e.source : null;
+      if (!other) return;
+      const k = side.get(other) || "ally";
+      m.set(k, [...(m.get(k) || []), { id: other, e }]);
+    });
+    return (["up", "down", "rival", "ally"] as const).map((k) => ({
+      k, label: SIDE_LABEL[k],
+      items: (m.get(k) || []).sort((a, b) => b.e.strength * b.e.confidence - a.e.strength * a.e.confidence).slice(0, 6)
+        .map((x) => ({ ...x, n: byId.get(x.id)! })),
+      total: (m.get(k) || []).length,
+    }));
+  }, [data]);
+  if (loading) return <div style={{ padding: 20 }}><Loading h={240} /></div>;
+  if (!cols.some((c) => c.items.length)) return <div className="empty label">No mapped connections yet.</div>;
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", borderTop: "1px solid var(--hairline)" }} className="eco-summary">
+      {cols.map((c, ci) => (
+        <div key={c.k} style={{ borderLeft: ci ? "1px solid var(--hairline)" : 0, padding: "12px 0 8px", minWidth: 0 }}>
+          <div className="caps" style={{ padding: "0 16px 6px" }}>{c.label} <span className="faint">{c.total}</span></div>
+          {c.items.map(({ id, e, n }) => {
+            const q = n?.symbol ? bySymbol.get(n.symbol) : undefined;
+            return (
+              <div key={id} style={{ padding: "6px 16px", cursor: n?.symbol ? "pointer" : "default" }} onClick={() => n?.symbol && nav(`/c/${n.symbol}`)}
+                onMouseEnter={(ev) => (ev.currentTarget.style.background = "#f7f7f9")} onMouseLeave={(ev) => (ev.currentTarget.style.background = "")}>
+                <div className="row label" style={{ gap: 6 }}>
+                  <span className={`ellipsis ${n?.listed ? "sym" : ""}`} style={{ flex: 1 }}>{n?.symbol || n?.label}</span>
+                  {q && <span className={`num ${cls(q.chg)}`}>{pct(q.chg, 1)}</span>}
+                </div>
+                <div className="micro muted ellipsis" style={{ fontSize: 11 }}>{e.label}</div>
+              </div>
+            );
+          })}
+          {!c.items.length && <div className="label faint" style={{ padding: "6px 16px" }}>None mapped</div>}
+        </div>
+      ))}
     </div>
   );
 }

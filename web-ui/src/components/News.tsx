@@ -29,7 +29,7 @@ export function NewsRow({ item, onOpen, fresh, compact, selected }: { item: News
           </div>
         )}
       </div>
-      {!compact && <span className="label faint" style={{ whiteSpace: "nowrap" }}>{item.category && !["other", "general"].includes(item.category) ? titleCase(item.category) : ""}</span>}
+      {!compact && <span className="label faint" style={{ whiteSpace: "nowrap" }}>{item.category && !["other", "general", "routine"].includes(item.category) ? (item.category === "ipo" ? "IPO" : titleCase(item.category)) : ""}</span>}
     </div>
   );
 }
@@ -72,7 +72,8 @@ export function NewsSheet({ item, onClose }: { item: NewsItem; onClose: () => vo
       gs.forEach((g, i) => {
         if (!g) return;
         const nodes = new Map(g.nodes.map((n) => [n.id, n]));
-        g.edges.filter((e) => e.rel_type !== "industry_member").sort((a, b) => b.strength * b.confidence - a.strength * a.confidence).forEach((e) => {
+        g.edges.filter((e) => e.rel_type !== "industry_member" && e.rel_type !== "subsidiary_of")
+          .sort((a, b) => b.strength * b.confidence - a.strength * a.confidence).forEach((e) => {
           const other = e.source === g.focus ? e.target : e.target === g.focus ? e.source : null;
           if (!other || seen.has(other)) return;
           const n = nodes.get(other);
@@ -81,7 +82,8 @@ export function NewsSheet({ item, onClose }: { item: NewsItem; onClose: () => vo
           out.push({ node: n, edge: e, via: item.symbols[i] });
         });
       });
-      setRipple(out.slice(0, 24));
+      // tradable companies first, strongest links first within each group
+      setRipple([...out.filter((r) => r.node.listed), ...out.filter((r) => !r.node.listed)].slice(0, 24));
     });
     return () => ac.abort();
   }, [item]);

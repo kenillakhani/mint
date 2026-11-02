@@ -81,6 +81,12 @@ iteration with what was actually learned.
   reports and order-win filings (promote hypothesis → verified only with a document); alias cleanup in the graph
   (noisy group names); intraday charts.
 
+## Iteration 9: trade ideas (done, 2026-11-02)
+- Ideas page: live rule setups (backtested code on today's provisional bar), setting-up watches, catalysts, live
+  triggers and tested screens, each with plans and evidence verdicts; page-by-page polish of every terminal view.
+- **Open question worth testing next:** the "setting up" watches and live triggers are untested as signals. A
+  pre-registered test (docs/hypotheses.md) of breakout-watch -> breakout follow-through would say whether to rank them.
+
 ## Next: iteration 7 (recommended), trust before use
 - **Survivorship-safe universe.** Reconstruct historical NIFTY 500 membership (NSE index reconstitution notices or
   archived constituent files), then re-run H1r, H5r and the portfolios on point-in-time membership. This is the

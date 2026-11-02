@@ -72,6 +72,7 @@ export type NewsItem = {
 export type GNode = {
   id: string; label: string; type: string; symbol: string | null; industry: string | null; listed: boolean;
   depth: number; degree: number; chg?: number | null; mcap?: number | null; ltp?: number | null;
+  parent?: GNode | null;
 };
 export type GEdge = {
   id: string; source: string; target: string; rel_type: string; label: string; sign: string;

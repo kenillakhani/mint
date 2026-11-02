@@ -8,7 +8,7 @@ import { cls, isNum, pct } from "../lib/format";
 import { useFetch, useLiveEvents, useWatchlist } from "../lib/hooks";
 import { useUniverse } from "../lib/universe";
 
-const COLS = ["star", "symbol", "name", "ltp", "chg", "r1w", "r1m", "r3m", "range52", "mcap", "pe", "rev_yoy", "rsi", "trend", "links"];
+const COLS = ["star", "symbol", "name", "ltp", "chg", "signal", "r1w", "r1m", "r3m", "range52", "mcap", "pe", "rev_yoy", "rsi"];
 
 export function Watchlist() {
   const nav = useNavigate();

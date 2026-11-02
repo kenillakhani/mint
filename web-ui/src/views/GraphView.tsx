@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { EcosystemGraph, foldUnits, sides, SIDE_LABEL, type GraphHandle, type Impact, type Layout, type Selection } from "../components/EcosystemGraph";
+import { EcosystemGraph, foldUnits, sides, SIDE_LABEL, topPerSide, type GraphHandle, type Impact, type Layout, type Selection } from "../components/EcosystemGraph";
 import { Icon } from "../components/Icon";
 import { Sheet, Star } from "../components/bits";
 import { api, type GEdge, type GNode, type Graph, type ImpactRow, type SearchHit } from "../lib/api";
@@ -42,6 +42,7 @@ function GraphCanvas({ id }: { id: string }) {
   const [shock, setShock] = useState(0);
   const [impactRows, setImpactRows] = useState<ImpactRow[] | null>(null);
   const [showList, setShowList] = useStored("mint.graph.list", true);
+  const [limit, setLimit] = useStored("mint.graph.limit", 12);
 
   const { data, error, loading } = useFetch((s) => api.graph(id, { depth, industry }, s), [id, depth, industry]);
   useEffect(() => { setSelected(null); setShock(0); }, [id]);
@@ -52,7 +53,9 @@ function GraphCanvas({ id }: { id: string }) {
     return () => ac.abort();
   }, [id, shock]);
 
-  const base = useMemo(() => (data ? (groups.includes("unit") ? data : foldUnits(data)) : null), [data, groups]);
+  const folded = useMemo(() => (data ? (groups.includes("unit") ? data : foldUnits(data)) : null), [data, groups]);
+  const limited = useMemo(() => (folded ? (limit ? topPerSide(folded, limit) : { graph: folded, hidden: 0 }) : null), [folded, limit]);
+  const base = limited?.graph || null;
   const side = useMemo(() => (base ? sides(base) : new Map()), [base]);
 
   const view: Graph | null = useMemo(() => {
@@ -107,6 +110,10 @@ function GraphCanvas({ id }: { id: string }) {
         <div className="chip-row">
           {GROUPS.map((g) => <button key={g.key} className={`chip${groups.includes(g.key) ? " on" : ""}`} onClick={() => toggle(groups, setGroups, g.key)}>{g.label}</button>)}
           <button className={`chip${industry ? " on" : ""}`} onClick={() => setIndustry(!industry)}>Industry peers</button>
+        </div>
+        <div className="row between">
+          <span className="label muted">{limited?.hidden ? `Strongest ${limit} per side · ${limited.hidden} more hidden` : "All connections"}</span>
+          <div className="seg">{[[12, "Top 12"], [0, "All"]].map(([v, l]) => <button key={l} className={limit === v ? "on" : ""} onClick={() => setLimit(v as number)}>{l}</button>)}</div>
         </div>
         <div className="row between">
           <div className="chip-row">

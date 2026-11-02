@@ -46,37 +46,95 @@ export function sides(g: Graph): Map<string, Side> {
 /** Fold the focus's business units into the focus: their edges re-attach to the parent, labelled with the unit
  *  ("Jio Platforms · tower colocation"), duplicates keep the strongest link. Keeps the map readable for conglomerates. */
 export function foldUnits(g: Graph): Graph {
-  const units = new Map<string, string>();
-  g.edges.forEach((e) => { if (e.rel_type === "subsidiary_of" && e.target === g.focus) units.set(e.source, g.nodes.find((n) => n.id === e.source)?.label || e.source); });
-  if (!units.size) return g;
-  const short = (s: string) => s.replace(/\b(Limited|Ltd\.?|Private|Pvt\.?)\b/gi, "").replace(/^Reliance\s+/i, "").trim();
+  // units of the focus fold into the focus; units of other companies fold into their listed parent
+  const target = new Map<string, { id: string; unit: string }>();
+  const nodes = new Map(g.nodes.map((n) => [n.id, n]));
+  g.edges.forEach((e) => {
+    if (e.rel_type === "subsidiary_of" && e.target === g.focus) target.set(e.source, { id: g.focus, unit: nodes.get(e.source)?.label || e.source });
+  });
+  g.nodes.forEach((n) => {
+    if (n.type === "business_unit" && !target.has(n.id) && n.parent && n.parent.id !== n.id) {
+      target.set(n.id, { id: n.parent.id, unit: n.label });
+      if (!nodes.has(n.parent.id)) nodes.set(n.parent.id, { ...n.parent, depth: n.depth });
+    }
+  });
+  if (!target.size) return g;
+  const short = (s: string) => s.replace(/\b(Limited|Ltd\.?|Private|Pvt\.?)\b/gi, "").trim();
   const best = new Map<string, GEdge>();
   for (const e of g.edges) {
-    if (e.rel_type === "subsidiary_of" && units.has(e.source) && e.target === g.focus) continue;
-    const su = units.get(e.source), tu = units.get(e.target);
-    const src = su ? g.focus : e.source, tgt = tu ? g.focus : e.target;
+    const st = target.get(e.source), tt = target.get(e.target);
+    if (e.rel_type === "subsidiary_of" && st && st.id === e.target) continue;
+    const src = st ? st.id : e.source, tgt = tt ? tt.id : e.target;
     if (src === tgt) continue;
-    const unit = su || tu;
+    const unit = (st || tt)?.unit;
     const ne: GEdge = unit ? { ...e, source: src, target: tgt, label: `${short(unit)} · ${e.label}` } : e;
     const k = [src, tgt].sort().join("|") + "|" + e.rel_type;
     const cur = best.get(k);
     if (!cur || ne.strength * ne.confidence > cur.strength * cur.confidence) best.set(k, ne);
   }
-  return { ...g, nodes: g.nodes.filter((n) => !units.has(n.id)), edges: [...best.values()] };
+  return { ...g, nodes: [...nodes.values()].filter((n) => !target.has(n.id)), edges: [...best.values()] };
 }
 
-const SECTORS: Record<Exclude<Side, "unit">, [number, number]> = {
-  down: [-55, 55], rival: [62, 118], up: [125, 235], ally: [242, 298], industry: [300, 318],
-};
+type Arc = Exclude<Side, "unit">;
+const ARC_ORDER: Arc[] = ["down", "rival", "up", "ally", "industry"];
 
-const STRETCH = 1.55; // canvases are wide: spread the rings into an ellipse
+/** Angular arcs (degrees) per side, proportional to how many neighbours each side has, in a fixed order around the
+ *  focus: customers right, competitors below, suppliers left, partners above. */
+export function sectorArcs(counts: Map<Side, number>): Partial<Record<Arc, [number, number]>> {
+  const present = ARC_ORDER.filter((s) => (counts.get(s) || 0) > 0);
+  if (!present.length) return {};
+  const gap = 10, avail = 360 - gap * present.length;
+  const total = present.reduce((a, s) => a + (counts.get(s) || 0), 0);
+  const raw = present.map((s) => Math.max(34, (avail * (counts.get(s) || 0)) / total));
+  const k = avail / raw.reduce((a, b) => a + b, 0);
+  const spans = raw.map((x) => x * k);
+  const out: Partial<Record<Arc, [number, number]>> = {};
+  let a = -spans[0] / 2;
+  present.forEach((s, i) => { out[s] = [a, a + spans[i]]; a += spans[i] + gap; });
+  return out;
+}
+
+const STRETCH = 1.45; // canvases are wide: spread the rings into an ellipse
+
+function focusScores(g: Graph): Map<string, number> {
+  const sc = new Map<string, number>();
+  g.edges.forEach((e) => {
+    const v = (e.strength || 0.5) * (e.confidence || 0.5);
+    [e.source, e.target].forEach((id) => sc.set(id, Math.max(sc.get(id) || 0, v)));
+  });
+  return sc;
+}
+
+/** Keep the `n` strongest direct neighbours per side (and anything hanging off them); returns the hidden count. */
+export function topPerSide(g: Graph, n: number): { graph: Graph; hidden: number } {
+  const side = sides(g);
+  const sc = focusScores(g);
+  const bySide = new Map<string, string[]>();
+  g.nodes.forEach((x) => {
+    if (x.id === g.focus || x.depth !== 1) return;
+    const s = side.get(x.id) || "other";
+    bySide.set(s, [...(bySide.get(s) || []), x.id]);
+  });
+  const keep = new Set<string>([g.focus]);
+  let hidden = 0;
+  bySide.forEach((ids, s) => {
+    const sorted = ids.sort((a, b) => (sc.get(b) || 0) - (sc.get(a) || 0));
+    const cap = s === "unit" ? Infinity : n;
+    sorted.forEach((id, i) => (i < cap ? keep.add(id) : hidden++));
+  });
+  g.nodes.forEach((x) => { if (x.depth === 0) keep.add(x.id); });
+  g.nodes.filter((x) => x.depth >= 2).forEach((x) => {
+    if (g.edges.some((e) => (e.source === x.id && keep.has(e.target)) || (e.target === x.id && keep.has(e.source)))) keep.add(x.id);
+  });
+  return { graph: { ...g, nodes: g.nodes.filter((x) => keep.has(x.id)), edges: g.edges.filter((e) => keep.has(e.source) && keep.has(e.target)) }, hidden };
+}
 
 function ecosystemPositions(g: Graph): Map<string, { x: number; y: number }> {
   const pos = new Map<string, { x: number; y: number }>();
   pos.set(g.focus, { x: 0, y: 0 });
   const side = sides(g);
   const byNode = new Map(g.nodes.map((n) => [n.id, n]));
-  const weight = (id: string) => byNode.get(id)?.mcap || 0;
+  const sc = focusScores(g);
   const groups = new Map<Side, string[]>();
   side.forEach((s, id) => { if (byNode.has(id)) groups.set(s, [...(groups.get(s) || []), id]); });
 
@@ -86,23 +144,27 @@ function ecosystemPositions(g: Graph): Map<string, { x: number; y: number }> {
     const a = (-90 + (360 / Math.max(units.length, 1)) * i) * (Math.PI / 180);
     pos.set(id, { x: Math.cos(a) * unitR, y: Math.sin(a) * unitR });
   });
-  const outer = units.length ? unitR + 230 : 380;
+  const outer = units.length ? unitR + 230 : 330;
+  const counts = new Map<Side, number>();
+  groups.forEach((ids, s) => counts.set(s, ids.length));
+  const arcs = sectorArcs(counts);
 
-  (Object.keys(SECTORS) as Exclude<Side, "unit">[]).forEach((s) => {
-    const ids = (groups.get(s) || []).sort((a, b) => weight(b) - weight(a));
-    if (!ids.length) return;
-    const [a0, a1] = SECTORS[s];
-    const perRing = Math.max(4, Math.round((a1 - a0) / 9));
-    ids.forEach((id, i) => {
-      const ring = Math.floor(i / perRing);
-      const inRing = Math.min(perRing, ids.length - ring * perRing);
-      const k = i % perRing;
-      const t = inRing === 1 ? 0.5 : k / (inRing - 1);
-      const stagger = ring % 2 ? (a1 - a0) / perRing / 2 : 0;
-      const a = (a0 + (a1 - a0) * t + stagger) * (Math.PI / 180);
-      const r = outer + ring * 120;
-      pos.set(id, { x: Math.cos(a) * r * STRETCH, y: Math.sin(a) * r });
-    });
+  (Object.keys(arcs) as Arc[]).forEach((s) => {
+    const ids = (groups.get(s) || []).sort((a, b) => (sc.get(b) || 0) - (sc.get(a) || 0)); // strongest links innermost
+    const [a0, a1] = arcs[s]!;
+    let placed = 0, ring = 0;
+    while (placed < ids.length) {
+      const r = outer + ring * 125;
+      const cap = Math.max(2, Math.floor(((a1 - a0) * Math.PI / 180) * r * 1.15 / 92));
+      const chunk = ids.slice(placed, placed + cap);
+      chunk.forEach((id, k) => {
+        const t = chunk.length === 1 ? 0.5 : (k + 0.5) / chunk.length;
+        const a = (a0 + (a1 - a0) * t) * (Math.PI / 180);
+        pos.set(id, { x: Math.cos(a) * r * STRETCH, y: Math.sin(a) * r });
+      });
+      placed += chunk.length;
+      ring++;
+    }
   });
 
   // depth-2 (and anything unplaced) fans out beyond its first placed neighbour
@@ -131,13 +193,13 @@ function sectorLabels(g: Graph): ElementDefinition[] {
   const counts = new Map<Side, number>();
   side.forEach((s) => counts.set(s, (counts.get(s) || 0) + 1));
   const nUnits = counts.get("unit") || 0;
-  const inner = (nUnits ? Math.max(150, nUnits * 24) + 230 : 380) - 125;
-  return (Object.keys(SECTORS) as Exclude<Side, "unit">[]).filter((s) => counts.get(s) && s !== "industry").map((s) => {
-    const [a0, a1] = SECTORS[s];
+  const inner = (nUnits ? Math.max(150, nUnits * 24) + 230 : 330) - 95;
+  const arcs = sectorArcs(counts);
+  return (Object.keys(arcs) as Arc[]).filter((s) => s !== "industry").map((s) => {
+    const [a0, a1] = arcs[s]!;
     const a = ((a0 + a1) / 2) * (Math.PI / 180);
-    const r = inner;
     return { group: "nodes", data: { id: `__label_${s}`, label: `${SIDE_LABEL[s]} · ${counts.get(s)}`.toUpperCase() }, classes: "sector",
-      position: { x: Math.cos(a) * r * STRETCH, y: Math.sin(a) * r }, selectable: false, grabbable: false } as ElementDefinition;
+      position: { x: Math.cos(a) * inner * STRETCH, y: Math.sin(a) * inner }, selectable: false, grabbable: false } as ElementDefinition;
   });
 }
 
@@ -212,8 +274,8 @@ const STYLE: cytoscape.StylesheetStyle[] = [
     label: "data(label)", "font-size": 10, "font-family": "Bricolage Grotesque, system-ui", color: "#000", "text-rotation": "autorotate",
     "text-background-color": "#fff", "text-background-opacity": 1, "text-background-padding": "3px", "text-background-shape": "roundrectangle", opacity: 1,
   } as any },
-  { selector: "edge.peer", style: { opacity: 0.18 } as any },
-  { selector: "edge.peer.hover", style: { opacity: 1 } as any },
+  { selector: "edge.peer", style: { display: "none" } as any },
+  { selector: "edge.peer.hover", style: { display: "element", opacity: 1 } as any },
   { selector: ".faded", style: { opacity: 0.12 } as any },
   { selector: "node.faded", style: { "text-opacity": 0.2 } as any },
 ];

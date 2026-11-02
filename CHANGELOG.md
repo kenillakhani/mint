@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.9.0: trade ideas and page-by-page polish (2026-11-02)
+
+### Added
+- **Ideas page** (`/ideas`, `pipeline/ideas.py`, `analytics/signals.py`): everything actionable now, each with its
+  evidence verdict from stored runs.
+  - **Setups:** the breakout and pullback rules (`setups.evaluate`, the backtested code) run on today's live quote as a
+    provisional bar, with entry / stop / targets / net R:R and the reason a plan sits below the filter.
+  - **Setting up:** tight bases just under their high, uptrends resting on support waiting for the bounce bar.
+  - **Catalysts:** results, orders, M&A, capital raises and rating actions from the last 48 h, with today's reaction
+    (round-up headlines that name 3+ companies are schedules, not catalysts).
+  - **Live triggers:** new 52-week highs, gaps, volume surges, 20-day breakdowns.
+  - **Tested screens:** momentum and revenue-growth portfolio members.
+  - Position size from a risk-per-trade setting; detail sheet with entry / stop / target lines on the chart.
+- **Markets:** nested sector -> stock heatmap with zoom, hover card and readable labels; trade-ideas strip; index
+  grid that no longer cuts off.
+- **Company:** "Ideas on this stock" card with the plan drawn on the chart; four-column ecosystem summary (suppliers,
+  customers, competitors, partners) with live moves; live peers.
+- **Graph:** strongest 12 links per side by default (toggle All); arcs proportional to each side's size; other
+  companies' business units fold into their listed parent (Zudio -> TRENT); neighbour-to-neighbour edges on hover.
+- **Screener / Watchlist:** Signal column (the strongest current idea per stock); "Live setups" and "Setting up"
+  presets. **News:** the ripple panel lists tradable companies first.
+- Today's live candle on every chart.
+
+### Changed
+- Header: Ideas tab; the 1-5 number hints and hotkeys are gone.
+
+### Fixed
+- "-0.0%" formatting; stale peer prices on company pages.
+
 ## 0.8.0: iteration 8, the terminal (2026-11-01)
 
 ### Added

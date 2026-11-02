@@ -255,7 +255,21 @@ def api_graph(entity_id: str, depth: int = 1, types: str | None = None, industry
         g = gq.neighborhood(con, entity_id, depth=max(1, min(depth, 3)), rel_types=_csv(types),
                             include_industry=industry or entity_id.startswith("industry:"), min_confidence=min_confidence)
         mapped = entity_id in gq.built(con)
-    g["nodes"] = _enrich(g["nodes"])
+        units = [n["id"] for n in g["nodes"] if n["type"] == "business_unit"]
+        parents = {}
+        if units:
+            for uid, pid, name, etype in con.execute(
+                    f"SELECT r.src_id, r.dst_id, e.name, e.entity_type FROM relationships r JOIN entities e ON e.entity_id = r.dst_id "
+                    f"WHERE r.rel_type = 'subsidiary_of' AND r.src_id IN ({','.join('?' * len(units))})", units).fetchall():
+                parents[uid] = {"id": pid, "label": name, "type": etype, "symbol": pid[4:] if pid.startswith("NSE:") else None,
+                                "listed": pid.startswith("NSE:"), "industry": None, "depth": 1, "degree": 0}
+    for n in g["nodes"]:
+        if n["id"] in parents:
+            n["parent"] = parents[n["id"]]
+    g["nodes"] = _enrich(g["nodes"] + [])
+    for n in g["nodes"]:
+        if n.get("parent"):
+            n["parent"] = _enrich([n["parent"]])[0]
     g["mapped"] = mapped
     return JSONResponse(json_safe(g))
 
