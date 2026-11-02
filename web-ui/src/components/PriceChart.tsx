@@ -7,11 +7,15 @@ import { useFetch, useStored } from "../lib/hooks";
 const RANGES: [string, number][] = [["1M", 22], ["3M", 66], ["6M", 130], ["1Y", 252], ["3Y", 756], ["5Y", 1260], ["Max", 0]];
 type Bar = { time: string; open: number; high: number; low: number; close: number };
 
-export function PriceChart({ symbol, height = 420 }: { symbol: string; height?: number }) {
+export type Level = { price: number; label: string; kind: "entry" | "stop" | "target" | "trigger" };
+const LEVEL_COLOR: Record<Level["kind"], string> = { entry: "#000000", stop: "#c90c2c", target: "#1d9c1e", trigger: "#ff4400" };
+
+export function PriceChart({ symbol, height = 420, levels = [], defaultRange }: { symbol: string; height?: number; levels?: Level[]; defaultRange?: string }) {
   const box = useRef<HTMLDivElement>(null);
   const chart = useRef<IChartApi | null>(null);
   const series = useRef<{ c?: ISeriesApi<"Candlestick">; v?: ISeriesApi<"Histogram">; s20?: ISeriesApi<"Line">; s50?: ISeriesApi<"Line">; s200?: ISeriesApi<"Line"> }>({});
-  const [range, setRange] = useStored("mint.chart.range", "1Y");
+  const [storedRange, setRange] = useStored("mint.chart.range", "1Y");
+  const range = defaultRange && storedRange === "1Y" ? defaultRange : storedRange;
   const [hover, setHover] = useState<Bar | null>(null);
   const { data, error } = useFetch((s) => api.bars(symbol, s), [symbol]);
 
@@ -44,6 +48,16 @@ export function PriceChart({ symbol, height = 420 }: { symbol: string; height?: 
     series.current.s50!.setData(data.sma50);
     series.current.s200!.setData(data.sma200);
   }, [data]);
+
+  useEffect(() => {
+    const c = series.current.c;
+    if (!c || !data) return;
+    const lines = levels.filter((l) => Number.isFinite(l.price)).map((l) => c.createPriceLine({
+      price: l.price, color: LEVEL_COLOR[l.kind], lineWidth: l.kind === "entry" ? 2 : 1, lineStyle: l.kind === "trigger" ? 2 : 0,
+      axisLabelVisible: true, title: l.label,
+    }));
+    return () => lines.forEach((ln) => c.removePriceLine(ln));
+  }, [levels, data]);
 
   useEffect(() => {
     if (!data || !chart.current || !data.candles.length) return;

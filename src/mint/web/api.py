@@ -100,6 +100,32 @@ def api_market(request: Request):
     return JSONResponse(json_safe({"as_of": u["as_of"], "indices": indices, "live": hub is not None}))
 
 
+# ---------------------------------------------------------------- ideas
+_ideas_cache: dict = {}
+
+
+@router.get("/ideas")
+def api_ideas(request: Request):
+    """Actionable ideas right now (setups with plans, setting-up watches, catalysts, live triggers, tested screens)."""
+    import time
+    from mint.config import db_path, load_config
+    from mint.pipeline import ideas
+    quotes, q_at = _quotes(request)
+    path = db_path()
+    key = (path.stat().st_mtime if path.exists() else None, q_at)
+    hit = _ideas_cache.get("value")
+    if hit is not None and _ideas_cache.get("key") == key and time.monotonic() - _ideas_cache["t"] < 30:
+        return JSONResponse(hit)
+    hub = _hub(request)
+    news = hub.news(limit=400, materiality="high") if hub is not None else _stored_news(400, None, None, None, None, "high")
+    u = universe()
+    with connect(read_only=True) as con:
+        out = ideas.build(con, quotes, news, u["rows"], load_config(), frames_key=key[0])
+    value = json_safe(out)
+    _ideas_cache.update(key=key, value=value, t=time.monotonic())
+    return JSONResponse(value)
+
+
 # ---------------------------------------------------------------- company
 @router.get("/company/{symbol}")
 def api_company(symbol: str, request: Request):
@@ -165,7 +191,7 @@ def api_research(symbol: str):
 
 
 @router.get("/bars/{symbol}")
-def api_bars(symbol: str):
+def api_bars(symbol: str, request: Request):
     sym = symbol.upper()
     iid = f"NSE:{sym}"
     with connect(read_only=True) as con:
@@ -186,7 +212,10 @@ def api_bars(symbol: str):
         raise HTTPException(404, "no price history")
     df = b.copy()
     df.index = pd.to_datetime(df["date"])
-    ind = compute_indicators(df[["open", "high", "low", "close", "volume"]].astype(float))
+    from mint.analytics.signals import provisional_frame
+    quotes, _ = _quotes(request)
+    frame, live = provisional_frame(df[["open", "high", "low", "close", "volume"]].astype(float), quotes.get(sym))
+    ind = compute_indicators(frame)
     t = [d.strftime("%Y-%m-%d") for d in ind.index]
 
     def series(col):
@@ -195,7 +224,7 @@ def api_bars(symbol: str):
                 "close": round(float(r.close), 2)} for d, r in zip(t, ind.itertuples()) if pd.notna(r.close)]
     volume = [{"time": d, "value": float(v)} for d, v in zip(t, ind["volume"]) if pd.notna(v)]
     return JSONResponse({"candles": candles, "volume": volume, "sma20": series("sma20"), "sma50": series("sma50"),
-                         "sma200": series("sma200"), "adjusted": adjusted})
+                         "sma200": series("sma200"), "adjusted": adjusted, "live": live})
 
 
 # ---------------------------------------------------------------- graph

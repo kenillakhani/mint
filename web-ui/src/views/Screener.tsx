@@ -18,7 +18,8 @@ const PRESETS: { label: string; q: string }[] = [
   { label: "Near 52W high", q: "fromhigh > -5" },
   { label: "Big movers today", q: "chg > 4 or chg < -4" },
   { label: "Volume spike", q: "volratio >= 2" },
-  { label: "Breakout setups", q: "setup = qualifying" },
+  { label: "Live setups", q: "signal = breakout or signal ~ pullback" },
+  { label: "Setting up", q: "signal ~ coiling or signal ~ resting" },
   { label: "Quality at a discount", q: "roe > 18 and de < 0.5 and fromhigh < -20" },
   { label: "Value", q: "pe > 0 and pe < 15 and roe > 12" },
   { label: "Debt-free compounders", q: "de < 0.1 and roce > 20" },
@@ -37,14 +38,14 @@ type Range = { key: string; min: string; max: string };
 
 /** Money fields are expressed in crore inside queries and range filters. */
 const queryRecord = (r: Row) => ({ ...r, mcap: isNum(r.mcap) ? r.mcap / 1e7 : null, adv: isNum(r.adv) ? r.adv / 1e7 : null,
-  turnover: isNum(r.turnover) ? r.turnover / 1e7 : null, tags: r.tags } as Record<string, unknown>);
+  turnover: isNum(r.turnover) ? r.turnover / 1e7 : null, tags: r.tags, signal: r.signal?.title ?? null } as Record<string, unknown>);
 
 export function Screener() {
   const nav = useNavigate();
   const { rows, loading, error, reload } = useUniverse();
   const wl = useWatchlist();
   const [params, setParams] = useSearchParams();
-  const [cols, setCols] = useStored<string[]>("mint.screener.cols", DEFAULT_COLS);
+  const [cols, setCols] = useStored<string[]>("mint.screener.cols.v2", DEFAULT_COLS);
   const [sort, setSort] = useStored<Sort>("mint.screener.sort", [{ key: "mcap", dir: -1 }]);
   const [scope, setScope] = useStored("mint.screener.scope", "n500");
   const [ranges, setRanges] = useStored<Range[]>("mint.screener.ranges", []);

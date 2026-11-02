@@ -5,8 +5,12 @@ export const isNum = (v: unknown): v is number => typeof v === "number" && Numbe
 export const num = (v: number | null | undefined, d = 2) =>
   isNum(v) ? v.toLocaleString("en-IN", { minimumFractionDigits: d, maximumFractionDigits: d }) : "–";
 
-export const pct = (v: number | null | undefined, d = 2, sign = true) =>
-  isNum(v) ? `${sign && v > 0 ? "+" : ""}${v.toFixed(d)}%` : "–";
+export const pct = (v: number | null | undefined, d = 2, sign = true) => {
+  if (!isNum(v)) return "–";
+  const r = Number(v.toFixed(d));
+  if (r === 0) return `${(0).toFixed(d)}%`; // never "-0.0%"
+  return `${sign && r > 0 ? "+" : ""}${r.toFixed(d)}%`;
+};
 
 /** INR → crore (1 cr = 1e7). Large values switch to lakh crore. */
 export const cr = (v: number | null | undefined) => {

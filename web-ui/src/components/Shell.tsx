@@ -7,20 +7,19 @@ import { useUniverse } from "../lib/universe";
 import { Icon } from "./Icon";
 
 const NAV = [
-  { to: "/", label: "Markets", key: "1" },
-  { to: "/screener", label: "Screener", key: "2" },
-  { to: "/graph", label: "Graph", key: "3" },
-  { to: "/news", label: "News", key: "4" },
-  { to: "/watchlist", label: "Watchlist", key: "5" },
+  { to: "/", label: "Markets" },
+  { to: "/ideas", label: "Ideas" },
+  { to: "/screener", label: "Screener" },
+  { to: "/graph", label: "Graph" },
+  { to: "/news", label: "News" },
+  { to: "/watchlist", label: "Watchlist" },
 ];
 
 export function Shell({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [stuck, setStuck] = useState(false);
-  const nav = useNavigate();
   useHotkey("k", (e) => { e.preventDefault(); setOpen(true); }, { meta: true, allowInInput: true });
   useHotkey("/", (e) => { e.preventDefault(); setOpen(true); });
-  NAV.forEach((n) => useHotkey(n.key, () => nav(n.to))); // eslint-disable-line react-hooks/rules-of-hooks
   useEffect(() => {
     const f = () => setStuck(window.scrollY > 4);
     window.addEventListener("scroll", f, { passive: true });
@@ -34,7 +33,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <nav className="nav">
           {NAV.map((n) => (
             <NavLink key={n.to} to={n.to} end={n.to === "/"} className={({ isActive }) => (isActive ? "active" : "")}>
-              {n.label}<kbd>{n.key}</kbd>
+              {n.label}
             </NavLink>
           ))}
           <a href="/lab" title="Backtests, hypotheses and portfolio research">Lab</a>
@@ -103,6 +102,7 @@ type Item = { key: string; group: string; icon: string; title: string; sub?: str
 
 const PAGES: { title: string; to: string; words: string }[] = [
   { title: "Markets", to: "/", words: "home markets overview heatmap movers" },
+  { title: "Ideas", to: "/ideas", words: "ideas setups trades signals breakout pullback catalysts" },
   { title: "Screener", to: "/screener", words: "screener filter scan table" },
   { title: "Graph", to: "/graph", words: "graph ecosystem network supply chain" },
   { title: "News", to: "/news", words: "news filings announcements feed" },

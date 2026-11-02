@@ -44,6 +44,7 @@ export type Row = {
   rr: number | null;
   links: number;
   notes: number;
+  signal?: { kind: string; title: string; direction: string } | null;
 };
 
 export type Quote = { symbol: string; ltp: number | null; pct_change: number | null; change: number | null; as_of?: string };
@@ -102,6 +103,23 @@ export type Company = {
   graph: { mapped: boolean; links: number; aliases: string[] };
 };
 
+export type Plan = {
+  setup: string; status: string; entry: number | null; stop: number | null; filter_label: string | null;
+  targets: { price: number; method: string; structural: boolean }[];
+  rr_net: number | null; rr_gross: number | null; upside_pct: number | null; downside_pct: number | null;
+  filter_failures: string[]; rationale: string[]; failure_modes: string[];
+};
+export type Idea = {
+  id: string; symbol: string; name: string; industry: string | null;
+  kind: "setup" | "watch" | "catalyst" | "trigger" | "screen"; signal: string; direction: "long" | "short" | "neutral";
+  title: string; detail: string; evidence: string; ltp: number | null; chg: number | null; mcap: number | null; live: boolean;
+  plan: Plan | null; qualifying?: boolean; provisional?: boolean; spark?: number[] | null; trigger_level?: number | null;
+  value?: number | null; news_id?: string; url?: string | null; published_at?: string; source?: string;
+  screens?: string[]; mom_pct?: number | null; rev_pct?: number | null; watch?: Record<string, number | string | null>;
+};
+export type Evidence = { verdict: "edge" | "no_edge" | "untested"; label: string; link?: string };
+export type Ideas = { as_of: string | null; live: boolean; session: string | null; ideas: Idea[]; counts: Record<string, number>; evidence: Record<string, Evidence> };
+
 async function get<T>(url: string, signal?: AbortSignal): Promise<T> {
   const r = await fetch(url, { signal, headers: { Accept: "application/json" } });
   if (!r.ok) {
@@ -125,6 +143,7 @@ const qs = (p: Record<string, string | number | boolean | undefined | null | str
 export const api = {
   universe: (s?: AbortSignal) => get<{ rows: Row[]; as_of: string | null; quotes_as_of: string | null }>("/api/universe", s),
   market: (s?: AbortSignal) => get<Market>("/api/market", s),
+  ideas: (s?: AbortSignal) => get<Ideas>("/api/ideas", s),
   quotes: (s?: AbortSignal) => get<{ as_of: string | null; quotes: Record<string, Quote> }>("/api/quotes", s),
   company: (sym: string, s?: AbortSignal) => get<Company>(`/api/company/${encodeURIComponent(sym)}`, s),
   bars: (sym: string, s?: AbortSignal) => get<{ candles: any[]; volume: any[]; sma20: any[]; sma50: any[]; sma200: any[]; adjusted: boolean }>(`/api/bars/${encodeURIComponent(sym)}`, s),

@@ -33,7 +33,7 @@ def client(db, cfg, monkeypatch):
 
 
 @pytest.mark.parametrize("path", [
-    "/", "/screener", "/news", "/graph", "/graph/NSE:RAILCO", "/c/RAILCO", "/watchlist",
+    "/", "/ideas", "/screener", "/news", "/graph", "/graph/NSE:RAILCO", "/c/RAILCO", "/watchlist", "/api/ideas",
     "/api/universe", "/api/market", "/api/quotes", "/api/company/RAILCO", "/api/bars/RAILCO", "/api/news", "/api/search?q=rail",
     "/api/graph/NSE:RAILCO", "/api/graph/industry:capital-goods", "/api/graph/NSE:RAILCO/impact", "/api/status",
     "/lab/screen", "/lab/backtests", "/lab/hypotheses", "/lab/portfolio", "/lab/paper", "/lab/health"])

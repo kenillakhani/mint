@@ -76,6 +76,7 @@ def _spa() -> FileResponse | HTMLResponse:
 @app.get("/screener", include_in_schema=False)
 @app.get("/news", include_in_schema=False)
 @app.get("/watchlist", include_in_schema=False)
+@app.get("/ideas", include_in_schema=False)
 @app.get("/graph", include_in_schema=False)
 def spa_root():
     return _spa()

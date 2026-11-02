@@ -2,9 +2,9 @@ import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { DataGrid, type Sort } from "../components/DataGrid";
 import { NewsFeed, NewsSheet } from "../components/News";
-import { Treemap } from "../components/Treemap";
+import { MarketMap, type Group } from "../components/Treemap";
 import { ErrorBox, Loading, Spark } from "../components/bits";
-import { api, type NewsItem, type Row } from "../lib/api";
+import { api, type Idea, type NewsItem, type Row } from "../lib/api";
 import { FIELD_BY_KEY, type Field } from "../lib/columns";
 import { cls, isNum, num, pct } from "../lib/format";
 import { useFetch, useLiveEvents, useStored } from "../lib/hooks";
@@ -27,28 +27,21 @@ export function Markets() {
   const market = useFetch((s) => api.market(s), []);
   useLiveEvents((e) => { if (e.type === "indices") market.reload(); });
   const [period, setPeriod] = useStored<Period>("mint.markets.period", "chg");
-  const [mapMode, setMapMode] = useStored("mint.markets.map", "sectors");
   const [mover, setMover] = useState("gain");
   const [scope, setScope] = useStored("mint.markets.scope", "n500");
 
   const universe = useMemo(() => rows.filter((r) => (scope === "all" ? true : r.tags.includes("N500"))), [rows, scope]);
 
-  const sectorTiles = useMemo(() => {
-    // cap-weighted change; the weight only counts stocks that have a value for the period
-    const m = new Map<string, { mcap: number; w: number; wm: number; n: number }>();
+  const groups: Group[] = useMemo(() => {
+    const m = new Map<string, Group>();
     universe.forEach((r) => {
       if (!r.industry || !isNum(r.mcap)) return;
-      const v = r[period];
-      const x = m.get(r.industry) || { mcap: 0, w: 0, wm: 0, n: 0 };
-      x.mcap += r.mcap; x.n += 1;
-      if (isNum(v)) { x.w += v * r.mcap; x.wm += r.mcap; }
-      m.set(r.industry, x);
+      const g = m.get(r.industry) || { key: r.industry, label: r.industry, tiles: [] };
+      g.tiles.push({ key: r.symbol, label: r.symbol, value: r.mcap, change: r[period], name: r.name, ltp: r.ltp });
+      m.set(r.industry, g);
     });
-    return [...m.entries()].map(([k, x]) => ({ key: k, label: k, value: x.mcap, change: x.wm ? x.w / x.wm : null, sub: `${x.n} stocks` }));
+    return [...m.values()];
   }, [universe, period]);
-
-  const stockTiles = useMemo(() => universe.filter((r) => isNum(r.mcap)).sort((a, b) => b.mcap! - a.mcap!).slice(0, 160)
-    .map((r) => ({ key: r.symbol, label: r.symbol, value: r.mcap!, change: r[period], sub: r.name })), [universe, period]);
 
   const breadth = useMemo(() => {
     const ch = universe.map((r) => r.chg).filter(isNum);
@@ -65,17 +58,17 @@ export function Markets() {
 
   return (
     <main className="page">
-      <div className="chip-scroll" style={{ gap: 12, marginBottom: 20, paddingBottom: 2 }}>
-        {market.loading && !market.data && Array.from({ length: 6 }).map((_, i) => <div key={i} className="skeleton" style={{ minWidth: 200, height: 92 }} />)}
-        {(market.data?.indices || []).slice(0, 14).map((i) => (
-          <div key={i.name} className="card" style={{ minWidth: 200, padding: "14px 18px", flex: "none" }}>
-            <div className="label muted ellipsis" style={{ maxWidth: 170 }}>{i.name}</div>
+      <div className="index-grid">
+        {market.loading && !market.data && Array.from({ length: 7 }).map((_, i) => <div key={i} className="skeleton" style={{ height: 84 }} />)}
+        {(market.data?.indices || []).slice(0, 7).map((i) => (
+          <div key={i.name} className="card" style={{ padding: "12px 16px", minWidth: 0 }}>
+            <div className="label muted ellipsis">{i.name}</div>
             <div className="row between" style={{ alignItems: "flex-end", marginTop: 2 }}>
               <div>
-                <div className="num" style={{ font: "600 20px var(--display)", letterSpacing: -0.4 }}>{num(i.last)}</div>
+                <div className="num" style={{ font: "600 19px var(--display)", letterSpacing: -0.4 }}>{num(i.last)}</div>
                 <div className={`num label ${cls(i.pct_change)}`}>{isNum(i.change) ? `${i.change > 0 ? "+" : ""}${num(i.change)}` : ""} {pct(i.pct_change)}</div>
               </div>
-              {i.spark && <Spark values={i.spark} width={70} height={30} />}
+              {i.spark && <Spark values={i.spark} width={56} height={28} />}
             </div>
           </div>
         ))}
@@ -83,21 +76,18 @@ export function Markets() {
 
       <div className="split">
         <div className="grid">
+          <TopIdeas />
           <section className="card flush">
-            <div className="card-head" style={{ paddingBottom: 14 }}>
-              <div className="row" style={{ gap: 14 }}>
-                <h3>Market map</h3>
-                <div className="seg">{[["sectors", "Sectors"], ["stocks", "Stocks"]].map(([k, l]) => <button key={k} className={mapMode === k ? "on" : ""} onClick={() => setMapMode(k)}>{l}</button>)}</div>
-              </div>
+            <div className="card-head" style={{ paddingBottom: 8 }}>
+              <h3>Market map</h3>
               <div className="row">
                 <div className="seg">{[["n500", "NIFTY 500"], ["all", "All NSE"]].map(([k, l]) => <button key={k} className={scope === k ? "on" : ""} onClick={() => setScope(k)}>{l}</button>)}</div>
                 <div className="seg">{PERIODS.map(([k, l]) => <button key={k} className={period === k ? "on" : ""} onClick={() => setPeriod(k)}>{l}</button>)}</div>
               </div>
             </div>
-            {error ? <ErrorBox error={error} onRetry={reload} /> : loading && !rows.length ? <Loading h={420} /> : (
-              <Treemap height={420} scale={period === "chg" ? 3 : period === "r1w" ? 6 : 12}
-                tiles={mapMode === "sectors" ? sectorTiles : stockTiles}
-                onPick={(t) => nav(mapMode === "sectors" ? `/screener?industry=${encodeURIComponent(t.key)}` : `/c/${t.key}`)} />
+            {error ? <ErrorBox error={error} onRetry={reload} /> : loading && !rows.length ? <Loading h={460} /> : (
+              <MarketMap groups={groups} height={480} scale={period === "chg" ? 3 : period === "r1w" ? 6 : 12}
+                periodLabel={PERIODS.find((p) => p[0] === period)![1]} onStock={(k) => nav(`/c/${k}`)} />
             )}
             <div className="row" style={{ padding: "12px 20px", gap: 14 }}>
               <span className="label"><b className="up">{breadth.up}</b> advancing</span>
@@ -122,6 +112,50 @@ export function Markets() {
         <LiveRail />
       </div>
     </main>
+  );
+}
+
+function TopIdeas() {
+  const nav = useNavigate();
+  const { data } = useFetch((s) => api.ideas(s), []);
+  if (!data) return <div className="skeleton" style={{ height: 170 }} />;
+  const picks: Idea[] = [...data.ideas.filter((i) => i.kind === "setup"), ...data.ideas.filter((i) => i.kind === "watch")].slice(0, 4);
+  const c = data.counts;
+  return (
+    <section className="card">
+      <div className="card-head">
+        <div className="row" style={{ gap: 12 }}>
+          <h3>Trade ideas now</h3>
+          <span className="label muted">{data.live ? "live session" : `as of ${data.session}`}</span>
+        </div>
+        <div className="row wrap" style={{ gap: 6 }}>
+          {([["setup", "setups"], ["watch", "setting up"], ["catalyst", "catalysts"], ["trigger", "live triggers"]] as const).map(([k, l]) => (
+            <button key={k} className="chip" onClick={() => nav(`/ideas?kind=${k}`)}><b className="num">{c[k] || 0}</b> {l}</button>
+          ))}
+          <button className="dot-link" style={{ marginLeft: 6 }} onClick={() => nav("/ideas")}><span>All ideas</span></button>
+        </div>
+      </div>
+      <div className="idea-strip">
+        {picks.map((i) => (
+          <div key={i.id} className="idea-card" onClick={() => nav(`/ideas?kind=${i.kind}&open=${encodeURIComponent(i.id)}`)}>
+            <div className="row between"><span className="sym">{i.symbol}</span><span className={`num label ${cls(i.chg)}`}>{pct(i.chg)}</span></div>
+            <div className="row" style={{ gap: 6, margin: "6px 0 8px" }}>
+              <span className="badge up">{i.title}</span>
+              {i.kind === "setup" && <span className="badge line">{i.qualifying ? "Qualifying" : i.plan?.filter_label}</span>}
+            </div>
+            {i.plan ? (
+              <div className="row between label">
+                <span><span className="faint">Entry </span><b className="num">{num(i.plan.entry)}</b></span>
+                <span><span className="faint">Stop </span><b className="num dn">{num(i.plan.stop)}</b></span>
+                <span><span className="faint">T1 </span><b className="num up">{num(i.plan.targets[0]?.price)}</b></span>
+                <span><span className="faint">R:R </span><b className="num">{isNum(i.plan.rr_net) ? i.plan.rr_net.toFixed(1) : "–"}</b></span>
+              </div>
+            ) : <div className="label muted ellipsis">Trigger above <b className="num">{num(i.trigger_level)}</b> · {isNum(i.trigger_level) && isNum(i.ltp) ? `${((i.trigger_level / i.ltp - 1) * 100).toFixed(1)}% away` : ""}</div>}
+          </div>
+        ))}
+        {!picks.length && <div className="label muted">No setups right now. Catalysts and triggers are on the Ideas page.</div>}
+      </div>
+    </section>
   );
 }
 

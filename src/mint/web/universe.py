@@ -49,16 +49,19 @@ def _table_exists(con, name: str) -> bool:
     return bool(con.execute("SELECT count(*) FROM information_schema.tables WHERE table_name = ?", [name]).fetchone()[0])
 
 
-def market_stats(con, sessions: int = 260) -> tuple[pd.DataFrame, str | None]:
-    """Per-symbol price statistics from the last `sessions` bhavcopy sessions, split/bonus adjusted."""
+def market_stats(con, sessions: int = 260, before=None) -> tuple[pd.DataFrame, str | None]:
+    """Per-symbol price statistics from the last `sessions` bhavcopy sessions (only sessions before `before` when
+    given, so a live session can be compared with prior ones), split/bonus adjusted."""
     if not _table_exists(con, "market_eod"):
         return pd.DataFrame(), None
-    days = [r[0] for r in con.execute("SELECT DISTINCT date FROM market_eod ORDER BY date DESC LIMIT ?", [sessions]).fetchall()]
+    cond, params = ("WHERE date < ?", [before]) if before is not None else ("", [])
+    days = [r[0] for r in con.execute(f"SELECT DISTINCT date FROM market_eod {cond} ORDER BY date DESC LIMIT ?",
+                                      [*params, sessions]).fetchall()]
     if not days:
         return pd.DataFrame(), None
     start, last = min(days), max(days)
     eod = con.execute("SELECT symbol, date, close, high, low, volume, traded_value FROM market_eod WHERE date >= ? "
-                      "ORDER BY symbol, date", [start]).df()
+                      "AND date <= ? ORDER BY symbol, date", [start, last]).df()
     if _table_exists(con, "nse_corporate_actions"):
         acts = con.execute("SELECT symbol, ex_date, factor FROM nse_corporate_actions WHERE factor IS NOT NULL AND factor > 0 "
                            "AND factor <> 1 AND ex_date > ? AND ex_date <= ?", [start, last]).df()
@@ -86,7 +89,10 @@ def market_stats(con, sessions: int = 260) -> tuple[pd.DataFrame, str | None]:
         hi, lo = g["high"].to_numpy()[max(first, len(c) - 252):], g["low"].to_numpy()[max(first, len(c) - 252):]
         row = {"symbol": s, "close": c[-1], "high52": float(np.nanmax(hi)), "low52": float(np.nanmin(lo)),
                "turnover": g["traded_value"].iloc[-1], "adv": float(np.nanmean(g["traded_value"].to_numpy()[-20:])),
-               "vol_ratio": (g["volume"].iloc[-1] / np.nanmean(g["volume"].to_numpy()[-21:-1])) if len(g) > 21 else None}
+               "vol_ratio": (g["volume"].iloc[-1] / np.nanmean(g["volume"].to_numpy()[-21:-1])) if len(g) > 21 else None,
+               "avg_vol20": float(np.nanmean(g["volume"].to_numpy()[-20:])),
+               "high20": float(np.nanmax(g["high"].to_numpy()[max(first, len(c) - 20):])),
+               "low20": float(np.nanmin(g["low"].to_numpy()[max(first, len(c) - 20):]))}
         for k, n in {**LOOKBACK, "chg": 1}.items():
             row[k] = (c[-1] / c[-1 - n] - 1) * 100 if len(c) > n and c[-1 - n] and len(c) - 1 - n >= first else None
         out.append(row)

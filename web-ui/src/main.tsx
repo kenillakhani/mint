@@ -6,6 +6,7 @@ import { UniverseProvider } from "./lib/universe";
 import "./styles.css";
 import { Company } from "./views/Company";
 import { GraphView } from "./views/GraphView";
+import { Ideas } from "./views/Ideas";
 import { Markets } from "./views/Markets";
 import { News } from "./views/News";
 import { Screener } from "./views/Screener";
@@ -23,6 +24,7 @@ createRoot(document.getElementById("root")!).render(
         <Shell>
           <Routes>
             <Route path="/" element={<Markets />} />
+            <Route path="/ideas" element={<Ideas />} />
             <Route path="/screener" element={<Screener />} />
             <Route path="/c/:symbol" element={<Company />} />
             <Route path="/graph" element={<GraphView />} />

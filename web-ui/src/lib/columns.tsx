@@ -68,6 +68,9 @@ export const FIELDS: Field[] = [
   { key: "score", label: "Score", q: "score", group: "Signals", get: (r) => r.score, align: "r", render: (r) => n(r.score, 0), range: true },
   { key: "setup", label: "Setup", q: "setup", group: "Signals", get: (r) => r.setup,
     render: (r) => (r.setup === "qualifying" ? <span className="badge ink">Qualifying</span> : r.setup === "below_threshold" ? <span className="badge">Forming</span> : <span className="faint">–</span>) },
+  { key: "signal", label: "Signal", q: "signal", group: "Signals", get: (r) => r.signal?.title ?? null, width: 150,
+    desc: "The strongest current idea for this stock (setups, setting up, catalysts, live triggers, tested screens)",
+    render: (r) => (r.signal ? <span className={`badge ${r.signal.kind === "setup" ? "ink" : r.signal.direction === "long" ? "up" : r.signal.direction === "short" ? "dn" : ""}`}>{r.signal.title}</span> : <span className="faint">–</span>) },
   { key: "links", label: "Links", q: "links", group: "Ecosystem", get: (r) => r.links, align: "r", render: (r) => (r.links ? <span className="num">{r.links}</span> : <span className="faint">–</span>), range: true, desc: "Mapped ecosystem connections" },
 ];
 
@@ -81,4 +84,4 @@ export const QUERY_FIELDS: Record<string, string> = Object.fromEntries(
   FIELDS.filter((f) => f.q).flatMap((f) => [[f.q, f.key], [f.key.toLowerCase(), f.key]]).concat([["sector", "industry"], ["price", "ltp"], ["change", "chg"]]),
 );
 
-export const DEFAULT_COLS = ["star", "symbol", "name", "industry", "ltp", "chg", "r1w", "r1m", "r3m", "range52", "mcap", "pe", "roe", "rev_yoy", "rsi", "trend", "mom_pct", "links"];
+export const DEFAULT_COLS = ["star", "symbol", "name", "ltp", "chg", "r1w", "r1m", "r3m", "range52", "mcap", "pe", "roe", "rev_yoy", "rsi", "signal", "mom_pct"];

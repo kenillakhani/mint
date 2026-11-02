@@ -35,6 +35,11 @@ setups:
     max_extension_atr: 1.5      # skip if close already > breakout level + N ATR (chasing)
   target_projection_atr: 3.0    # used ONLY when no structural resistance exists (labelled as projection)
 
+signals:                        # live detectors around the setup rules (analytics/signals.py); untested as signals
+  breakout_watch_atr: 1.0       # "coiling": close within N ATR below the 20-day base high, base tight, above SMA50
+  gap_pct: 3.0                  # open vs previous close
+  volume_multiple: 1.5          # volume so far vs the 20-day average full-day volume
+
 risk:
   min_reward_risk: 2.0          # research filter, not a profitability guarantee
   min_adv_inr: 50000000         # 20-day average traded value (₹5 crore) for liquidity

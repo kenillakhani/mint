@@ -96,7 +96,6 @@ h1 { font-size: 42px; } h2 { font-size: 30px; } h3 { font-size: 20px; } h4 { fon
 }
 .nav a:hover { background: var(--page-grey); }
 .nav a.active { background: var(--ink-soft); color: var(--paper); }
-.nav kbd { font: 400 10px var(--body); opacity: .5; }
 .header-right { display: flex; justify-content: flex-end; align-items: center; gap: 10px; }
 .search-trigger {
   height: 44px; min-width: 260px; display: inline-flex; align-items: center; gap: 10px; padding: 0 8px 0 18px;
@@ -110,7 +109,7 @@ h1 { font-size: 42px; } h2 { font-size: 30px; } h3 { font-size: 20px; } h4 { fon
 .live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-faint); }
 .live-dot.on { background: var(--signal); box-shadow: 0 0 0 0 rgb(255 68 0 / .5); animation: pulse 2s infinite; }
 @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgb(255 68 0 / .45); } 70% { box-shadow: 0 0 0 8px rgb(255 68 0 / 0); } 100% { box-shadow: 0 0 0 0 rgb(255 68 0 / 0); } }
-@media (max-width: 1200px) { .search-trigger { min-width: 0; } .search-trigger .hide-sm { display: none; } .nav kbd { display: none; } }
+@media (max-width: 1200px) { .search-trigger { min-width: 0; } .search-trigger .hide-sm { display: none; } }
 @media (max-width: 900px) { .header { grid-template-columns: auto 1fr auto; } .nav { overflow-x: auto; } .nav a { padding: 0 12px; } .live span { display: none; } }
 
 /* black editorial band: the ticker tape */
@@ -307,3 +306,15 @@ table.compact th, table.compact td { height: 30px; padding: 0 10px; }
 .grow { flex: 1; min-width: 0; }
 .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hr { height: 1px; background: var(--hairline); border: 0; margin: 0; }
+
+/* ideas */
+.idea-row { transition: background .15s; }
+.idea-row:hover { background: #f7f7f9; }
+.plan-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.index-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 12px; margin-bottom: 20px; }
+@media (max-width: 1280px) { .index-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } .index-grid > :nth-child(n+5) { display: none; } }
+@media (max-width: 767px) { .index-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.idea-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 1100px) { .idea-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.idea-card { background: var(--page-grey); border-radius: var(--r-tile); padding: 12px 14px; cursor: pointer; transition: background .3s; min-width: 0; }
+.idea-card:hover { background: var(--panel-grey); }
